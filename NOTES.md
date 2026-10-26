@@ -40,3 +40,9 @@
 - Printed events on screen. Locked and unlocked my screen to make a failed login (event 4625).
 - Important event numbers: 4624 = good login, 4625 = failed login, 4672 = special rights, 4688 = new program, 7045 = new service.
 - Lesson: logs contain my name and laptop name, so never push them to GitHub.
+
+## How to start Winlogbeat 
+1. Open PowerShell as administrator.
+2. cd C:/winlogbeat
+3. .\winlogbeat.exe -e -c winlogbeat.yml
+Stop it with Ctrl+C.
