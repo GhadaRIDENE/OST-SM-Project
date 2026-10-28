@@ -14,6 +14,12 @@ MAPPINGS = {
         'properties': {
             '@timestamp': DATE,
             'dataset': KEYWORD,
+            'host_name': KEYWORD,
+            'source_type': KEYWORD,
+            'event_code': KEYWORD,
+            'true_label': KEYWORD,
+            'summary': {'type': 'text'},
+            'raw': {'type': 'object', 'enabled': False},
         }
     },
     config.INDEX_ALERTS: {
