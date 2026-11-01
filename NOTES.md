@@ -46,3 +46,32 @@
 2. cd C:/winlogbeat
 3. .\winlogbeat.exe -e -c winlogbeat.yml
 Stop it with Ctrl+C.
+
+## Beats to Kafka
+- Winlogbeat now sends laptop events to Kafka (raw-logs), not to the screen.
+- Checked the messages with my peek tool: they have my laptop name and dataset "live".
+- Lesson: a Beat only carries data. It doesn't decide anything.
+
+## Datasets
+- CIC-IDS2017: network traffic. Each row is one connection with a label (BENIGN or an attack).
+- LANL: logins between computers. The known attacks are in a separate file (redteam).
+- The LANL auth file is 7 GB, so I made a smaller sample with all the attacks I could find.
+- Lesson: datasets are private. Only sample and reuse them, and never push them to GitHub.
+
+## Replay
+- A script writes dataset rows into a log file slowly, as if they were happening now.
+- Filebeat reads the log file and sends the rows to Kafka.
+- Each replayed row keeps its true_label, but my models must never use it as an input.
+- Lesson: restart Filebeat after a --reset replay, so it doesn't skip the new rows.
+
+## Health check and raw sink
+- Health check: one command that shows whether topics and indices exist and how many documents they hold.
+- The sink reads raw-logs and saves every event to Elasticsearch (psiem-raw-logs).
+- Kibana Discover shows the saved events. Searching true_label:RedTeam finds the LANL attacks.
+- Lesson: Kafka is for moving data, Elasticsearch is for keeping and searching it.
+
+## Alert filter (Stage 1, part 1)
+- The filter drops alerts that are invalid, BENIGN, too low in score, or duplicates.
+- Duplicates are remembered by alert_id, and only the newest 20000 ids are kept.
+- The test checks each rule with assert.
+- Lesson: a high minimum score misses real attacks, and a low one lets noise through.

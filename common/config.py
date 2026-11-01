@@ -13,3 +13,7 @@ INDEX_ALERTS = 'psiem-alerts'
 INDEX_INCIDENTS = 'psiem-incidents'
 INDEX_DAILY_STATS = 'psiem-daily-stats'
 INDEX_CLUSTERS = 'psiem-alert-clusters'
+
+MIN_SCORE = float(os.getenv('MIN_SCORE', '0.5'))
+DEDUP_CACHE_SIZE = int(os.getenv('DEDUP_CACHE_SIZE', '20000'))
+INCIDENT_GAP_SECONDS = int(os.getenv('INCIDENT_GAP_SECONDS', '300'))
