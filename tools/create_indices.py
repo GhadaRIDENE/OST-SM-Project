@@ -56,6 +56,7 @@ MAPPINGS = {
             'sources': KEYWORD,
             'labels': KEYWORD,
             'datasets': KEYWORD,
+            'families': KEYWORD,
             'alert_ids': KEYWORD,
             'max_score': FLOAT,
             'avg_score': FLOAT,

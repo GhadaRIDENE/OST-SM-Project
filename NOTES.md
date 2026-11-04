@@ -75,3 +75,21 @@ Stop it with Ctrl+C.
 - Duplicates are remembered by alert_id, and only the newest 20000 ids are kept.
 - The test checks each rule with assert.
 - Lesson: a high minimum score misses real attacks, and a low one lets noise through.
+
+## Stage 1 running end to end
+- Stage 1 reads alerts-raw, filters, enriches, then writes to alerts-enriched (Kafka) and psiem-alerts (Elasticsearch).
+- Enrichment makes a copy of the alert, so the original is never changed.
+- Kafka remembers each group's position, so after a restart stage 1 continues where it stopped and doesn't process old alerts again.
+- Lesson: a new group name starts from the beginning, so it would process everything again.
+
+## Enrichment
+- Adds the source and destination type (private, public), an attack family, base points (0 to 100), and a severity (low to critical).
+- Points = score x 60, plus a family weight, plus 10 when an outside source attacks an inside destination.
+- Lesson: the test proved the rule works by changing the source address and watching the points drop by 10.
+
+## Incident builder (Stage 2, part 1)
+- Groups alerts from the same host into one incident. A new incident starts after 5 quiet minutes (300 seconds).
+- The builder is stateful: it remembers open incidents in memory. If it crashes, that memory is lost. Mention this as a limitation.
+- Correlation turns many small alerts into one story, which is the main reason a SIEM exists.
+- Lesson: grouping by label would split one multi-step attack into pieces.
+- Idea for later: link hosts that share the same attacker IP.
