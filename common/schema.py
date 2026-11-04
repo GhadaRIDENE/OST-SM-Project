@@ -33,3 +33,7 @@ def validate_alert(alert):
     except Exception:
         return False, 'timestamp format must be 2026-11-03T10:15:30Z'
     return True, ''
+
+def to_iso(epoch_seconds):
+    '''Turn seconds since 1970 into text like 2026-11-03T10:15:30Z'''
+    return datetime.fromtimestamp(epoch_seconds, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
