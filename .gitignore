@@ -1,0 +1,3 @@
+# Datasets are large: keep them local, commit only the README
+data/*
+!data/README.md
