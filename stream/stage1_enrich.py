@@ -6,6 +6,7 @@ from common.kafka_utils import make_consumer, make_producer, send_json
 from common.es_utils import get_es, bulk_index
 from stream.alert_filter import AlertFilter
 from stream.alert_enrich import enrich_alert
+from stream.alert_adapter import normalize_incoming
 
 
 def main():
@@ -29,6 +30,7 @@ def main():
                     alert_filter.dropped['invalid'] += 1
                     alert = None
                 if alert is not None:
+                    alert = normalize_incoming(alert)
                     keep, _reason = alert_filter.check(alert)
                     if keep:
                         enriched = enrich_alert(alert)
