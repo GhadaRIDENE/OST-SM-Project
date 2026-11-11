@@ -1,0 +1,2 @@
+kafka-python-ng
+elasticsearch>=8,<9
