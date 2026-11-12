@@ -11,7 +11,6 @@ parser.add_argument('--after', type=int, default=20000, help='seconds after the 
 parser.add_argument('--keep', type=float, default=0.005, help='share of normal lines to keep')
 args = parser.parse_args()
 
-# 1. Read the list of known attacks
 red = set()
 with gzip.open(BASE + 'redteam.txt.gz', 'rt') as f:
     for line in f:
@@ -24,7 +23,7 @@ end = first + args.after
 print('known attacks:', len(red), '| first one at second', first)
 print('reading logins between second', start, 'and', end, '(takes a few minutes)')
 
-# 2. Walk through the logins, keep all attacks and a few normal lines
+
 random.seed(1)
 rows = []
 attacks_found = 0
@@ -48,7 +47,7 @@ with gzip.open(BASE + 'auth.txt.gz', 'rt') as f:
             rows.append([t, p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8],
                          'RedTeam' if is_attack else 'BENIGN'])
 
-# 3. Save the sample
+
 with open(BASE + 'lanl_sample.csv', 'w', newline='') as out:
     writer = csv.writer(out)
     writer.writerow(['time', 'src_user', 'dst_user', 'src_computer', 'dst_computer',

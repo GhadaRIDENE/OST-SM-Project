@@ -25,12 +25,11 @@ alert['src_ip'] = '8.8.8.8'
 alert['dst_ip'] = '192.168.10.50'
 enriched = enrich_alert(alert)
 
-# 0.9 * 60 = 54, plus 25 for credential_access, plus 10 for outsider to inside = 89
 assert enriched['base_points'] == 89, enriched['base_points']
 assert enriched['base_severity'] == 'critical'
 assert enriched['day'] == alert['timestamp'][:10]
 assert 'enriched_at' in enriched
-assert 'base_points' not in alert  # the original is not changed
+assert 'base_points' not in alert 
 
 print('all enrich tests passed')
 print(enriched)

@@ -9,7 +9,7 @@ class AlertFilter:
     def __init__(self, min_score=None, cache_size=None):
         self.min_score = config.MIN_SCORE if min_score is None else min_score
         self.cache_size = cache_size or config.DEDUP_CACHE_SIZE
-        self.seen = OrderedDict()  # alert ids we have already seen (newest at the end)
+        self.seen = OrderedDict()  
         self.kept = 0
         self.dropped = {'invalid': 0, 'benign': 0, 'low_score': 0, 'duplicate': 0}
 
@@ -31,6 +31,6 @@ class AlertFilter:
             return self._drop('duplicate')
         self.seen[alert_id] = True
         if len(self.seen) > self.cache_size:
-            self.seen.popitem(last=False)  # forget the oldest one
+            self.seen.popitem(last=False) 
         self.kept += 1
         return True, 'ok'

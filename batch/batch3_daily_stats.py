@@ -14,6 +14,7 @@ TERMS = [
     ('alerts_by_host', 'host'),
     ('alerts_by_dataset', 'dataset'),
     ('alerts_by_hour', 'hour'),
+    ('alerts_by_src_ip_type', 'src_ip_type'),
 ]
 
 

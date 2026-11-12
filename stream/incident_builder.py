@@ -3,7 +3,7 @@ import uuid
 
 from common import config, schema
 
-MAX_IDS_PER_INCIDENT = 200  # we do not store endless id lists
+MAX_IDS_PER_INCIDENT = 200 
 
 
 class IncidentBuilder:
@@ -11,8 +11,8 @@ class IncidentBuilder:
 
     def __init__(self, gap_seconds=None):
         self.gap = config.INCIDENT_GAP_SECONDS if gap_seconds is None else gap_seconds
-        self.open = {}      # host -> the incident that is still collecting
-        self.changed = {}   # incident_id -> incident that must be saved
+        self.open = {}      
+        self.changed = {}  
 
     def add_alert(self, alert):
         '''Put one enriched alert into the right incident and return it.'''
@@ -23,7 +23,7 @@ class IncidentBuilder:
             too_early = t < incident['start'] - self.gap
             too_late = t > incident['end'] + self.gap
             if too_early or too_late:
-                self._close(incident)  # the old incident is finished
+                self._close(incident)  
                 incident = None
         if incident is None:
             incident = self._new_incident(host, t)
@@ -65,8 +65,8 @@ class IncidentBuilder:
             'status': incident['status'],
         }
 
-    # ---- inner helpers ----
 
+    #inner helpers
     def _new_incident(self, host, t):
         return {
             'incident_id': 'inc-' + uuid.uuid4().hex[:10],
