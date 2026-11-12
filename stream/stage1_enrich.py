@@ -14,7 +14,7 @@ def main():
     consumer = make_consumer('stage1', [config.TOPIC_ALERTS_RAW])
     producer = make_producer()
     alert_filter = AlertFilter()
-    batch = []  # enriched alerts waiting to be saved in Elasticsearch
+    batch = []  
 
     last_flush = time.time()
     last_report = time.time()

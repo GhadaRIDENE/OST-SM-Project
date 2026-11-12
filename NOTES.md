@@ -93,3 +93,26 @@ Stop it with Ctrl+C.
 - Correlation turns many small alerts into one story, which is the main reason a SIEM exists.
 - Lesson: grouping by label would split one multi-step attack into pieces.
 - Idea for later: link hosts that share the same attacker IP.
+
+## Severity and incidents (Stage 2, part 2)
+- Severity is 0 to 100 from four parts: the worst alert, the number of alerts, how many detectors agree, and how many attack families appear.
+- Stage 2 saves incidents to Kafka (incidents) and Elasticsearch (psiem-incidents). Saving the same incident again replaces it.
+- Lesson: a short gap is good for testing, but in real use it can split one attack into pieces.
+
+## Attack scenario test
+- The scenario plays one attack on one laptop, with noise on the other team laptops.
+- Result: one critical incident for the victim, and low incidents for the rest.
+- The attacker address must be a public one, or the outsider rule never applies. Python treats 203.0.113.x as private.
+- Lesson: changing the gap shows the trade-off. Small gaps break one attack into pieces, and huge gaps merge separate attacks.
+
+## Teammate samples
+- Hand-written samples don't show if our stages work with real data. We need what each detector really produces.
+- The checker (validate_file) confirms the format, but not where the alerts came from.
+- Lesson: ask for real output first, then convert it to the contract format.
+
+## Batch 3: daily statistics
+- A batch job counts one day's alerts in Elasticsearch: by label, source, family, severity, host, dataset, and hour.
+- It also counts the incidents that started that day.
+- Running the job twice gives the same result, because each row has a fixed id.
+- Lesson: let Elasticsearch do the counting, so Python only gets the small answer.
+- Check: the sum of the alert counts by label must equal the total alerts for the day.

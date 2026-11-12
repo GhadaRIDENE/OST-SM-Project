@@ -3,7 +3,7 @@ from tools.fake_alerts import make_alert
 from stream.alert_enrich import enrich_alert
 from stream.incident_builder import IncidentBuilder
 
-BASE = 1800000000  # any fixed moment in time
+BASE = 1800000000 
 
 
 def alert_at(host, seconds, label='DoS', stage='model_a', score=0.9):
@@ -24,7 +24,7 @@ assert i3['families'] == {'dos', 'reconnaissance'}
 other_host = builder.add_alert(alert_at('B', 10))
 assert other_host['incident_id'] != i1['incident_id']
 
-later = builder.add_alert(alert_at('A', 1000))  # more than 300 s after the last alert
+later = builder.add_alert(alert_at('A', 1000)) 
 assert later['incident_id'] != i1['incident_id']
 assert i1['status'] == 'closed'
 

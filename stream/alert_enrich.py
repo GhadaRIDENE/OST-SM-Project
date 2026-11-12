@@ -31,7 +31,7 @@ def attack_family(label):
     '''Put the many label names into a few families.'''
     text = str(label).lower()
     if 'dos' in text:
-        return 'dos'  # also matches DDoS and DoS Hulk
+        return 'dos'  
     if 'patator' in text or 'brute' in text:
         return 'credential_access'
     if 'portscan' in text or 'port scan' in text:
@@ -59,7 +59,7 @@ def severity_from_points(points):
 
 def enrich_alert(alert):
     '''Returns a NEW dict: the original alert plus the extra fields.'''
-    result = dict(alert)  # a copy, so the original is never changed
+    result = dict(alert)  
     result['label'] = str(alert['label']).strip()
     result['score'] = float(alert['score'])
     result['src_ip'] = str(alert.get('src_ip') or '')

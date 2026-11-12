@@ -65,7 +65,7 @@ if __name__ == '__main__':
             record['dst_ip'] = str(record.get('Destination IP', ''))
             record['host_name'] = record['dst_ip'] or 'cic-unknown'
             out.write(json.dumps(record) + '\n')
-            out.flush()  # write to disk immediately so Filebeat sees it
+            out.flush()  
             sent += 1
             if sent % 20 == 0:
                 print('written rows:', sent)

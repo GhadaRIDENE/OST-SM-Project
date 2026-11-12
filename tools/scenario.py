@@ -6,7 +6,7 @@ from common.kafka_utils import make_producer, send_json
 from tools.fake_alerts import make_alert
 
 VICTIM = 'laptop-luka'
-ATTACKER_IP = '8.8.8.8'  # a public address, so the outsider rule applies
+ATTACKER_IP = '8.8.8.8'  
 TEAM_LAPTOPS = ['laptop-rihem', 'laptop-ghada', 'laptop-hajer', 'laptop-slim']
 
 

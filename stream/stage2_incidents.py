@@ -20,7 +20,6 @@ def save_changes(builder, producer, es):
         docs.append(doc)
         send_json(producer, config.TOPIC_INCIDENTS, doc)
     if docs:
-        # same incident_id = the document is replaced, not duplicated
         bulk_index(es, config.INDEX_INCIDENTS, docs, id_field='incident_id')
     return len(docs)
 
