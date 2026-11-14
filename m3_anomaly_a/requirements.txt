@@ -1,2 +1,2 @@
-kafka-python-ng
-elasticsearch>=8,<9
+kafka-python>=2.2
+elasticsearch>=8.19,<9

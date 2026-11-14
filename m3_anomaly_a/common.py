@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime, timezone
 
 from elasticsearch import Elasticsearch
 from kafka import KafkaConsumer, KafkaProducer
@@ -7,11 +8,18 @@ from kafka import KafkaConsumer, KafkaProducer
 KAFKA = os.getenv("KAFKA_BOOTSTRAP", "localhost:9092")
 ES_URL = os.getenv("ES_URL", "http://localhost:9200")
 
-# Topic/index names are a contract with other members; agree on them as a team.
-RAW_TOPIC = "events.raw"        # {"timestamp": epoch_s, "host": str, "dst_host": str, ...}
-RATES_TOPIC = "rates.host"      # {"window_start": epoch_s, "host": str, "role": "src"|"dst", "count": int}
-RATES_INDEX = "psiem-event-rates"
+# Topics are listed in infra/kafka/topics.txt (automatic creation is off). Hajer owns both.
+# Message keys are the host (team rule).
+RAW_TOPIC = os.getenv("RAW_TOPIC", "lanl.raw")        # LANL replay -> stage 1 (and Slim)
+RATES_TOPIC = os.getenv("RATES_TOPIC", "host.rates")  # stage 1 -> stage 2
+STAGE1_GROUP = os.getenv("STAGE1_GROUP", "hajer-stage1")  # team rule: <member>-<stage>
+DATASET = "lanl"
 WINDOW_S = 10
+
+
+def iso(seconds):
+    """Team time format: 2026-11-03T10:15:30Z"""
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def consumer(topic, group):
@@ -24,7 +32,10 @@ def consumer(topic, group):
 
 def producer():
     return KafkaProducer(
-        bootstrap_servers=KAFKA, value_serializer=lambda v: json.dumps(v).encode(),
+        bootstrap_servers=KAFKA,
+        key_serializer=lambda k: k.encode(),
+        value_serializer=lambda v: json.dumps(v).encode(),
+        linger_ms=20,  # group messages into small batches
     )
 
 
