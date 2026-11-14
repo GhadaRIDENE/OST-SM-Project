@@ -13,6 +13,11 @@ Two entry points that apply the same rules:
 - `FeaturePreparer.prepare(row)`: one flow at a time, used by the streaming stage.
 - `clean_frame(df)`: a whole DataFrame at once, used by the notebooks.
 Notebook 03 checks that both give the same numbers.
+
+Other readers of `network.features`: Ghada's stage 1 (traffic per host per time window) uses
+6 of the features (flow_duration, syn_flag_count, rst_flag_count, total_fwd_packet,
+total_bwd_packets, total_length_of_fwd_packet) and the EXTRA columns below.
+Tell Ghada BEFORE removing or renaming any of them.
 """
 import json
 import math
@@ -23,6 +28,11 @@ CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "features.json
 
 # Kept in every message for alerts and dashboards, never fed to the model
 IDENTITY = ["day", "id", "timestamp", "src_ip", "src_port", "dst_ip", "dst_port", "protocol"]
+
+# Numeric columns that are not model A features but other stages need. Sent at the top level,
+# next to `features` (so model A never sees them), cleaned the same way as the features.
+# total_length_of_bwd_packet: bytes from server to client, for Ghada's bytes per host window.
+EXTRA = ["total_length_of_bwd_packet"]
 
 # Derived features: written so they work on one row (dict) and on a whole DataFrame
 DERIVED = {
@@ -65,23 +75,27 @@ class FeaturePreparer:
         for name, rule in DERIVED.items():
             row[name] = int(rule(row))
 
-        features = {}
-        for name in self.features:
-            value = float(row[name])
-            if not math.isfinite(value):
-                value = 0.0
-            if value < 0 and name in self.negative_to_zero:
-                value = 0.0
-            features[name] = value
+        features = {name: self._clean(name, row[name]) for name in self.features}
 
         message = {k: row[k] for k in IDENTITY if k in row}
         message["src_port"] = int(float(message["src_port"]))
         message["id"] = int(float(message["id"]))
         message["flow_key"] = f"{row.get('day', '')}-{message['id']}"
         message["features"] = features
+        for name in EXTRA:
+            message[name] = self._clean(name, row[name])
         message["label"] = row["label"]
         message["is_attack"] = is_attack(row["label"])
         return message
+
+    def _clean(self, name, value):
+        """Non-finite (Infinity, NaN) -> 0; negative -> 0 for the columns listed in the config."""
+        value = float(value)
+        if not math.isfinite(value):
+            return 0.0
+        if value < 0 and name in self.negative_to_zero:
+            return 0.0
+        return value
 
 
 def clean_frame(df, config=None):
