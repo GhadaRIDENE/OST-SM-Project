@@ -1,0 +1,15 @@
+# Datasets are large: keep them local, commit only the README
+data/*
+!data/
+!data/README.md
+
+# Trained models stay local
+models/*.joblib
+
+# Python, virtual environment, notebook and test caches
+.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/

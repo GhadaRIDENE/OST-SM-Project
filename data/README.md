@@ -1,12 +1,9 @@
 # data/
 
-Put the corrected CIC-IDS2017 improved CSV files here using these names:
-`monday.csv`, `tuesday.csv`, `wednesday.csv`, `thursday.csv`, and `friday.csv`.
+Put the corrected CIC-IDS2017 improved CSV files here, one per day:
+`monday.csv`, `tuesday.csv`, `wednesday.csv`, `thursday.csv`, `friday.csv`
+(the replay and the training read these names).
 
-Download CIC-IDS2017 improved from
-[the dataset source](https://intrusion-detection.distrinet-research.be/CNS2022/).
-Keep the CSV files local because they are large.
+Source: https://intrusion-detection.distrinet-research.be/CNS2022/
 
-The scripts also accept daily CSVs in another folder, so copying the dataset
-here is optional. The CSV files are not committed to Git. Only this README is
-added the daily CSV files stay local.
+The CSVs are not committed to git (see `.gitignore`); only this README is.
