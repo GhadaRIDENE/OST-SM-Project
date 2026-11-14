@@ -1,7 +1,13 @@
-"""Replay data/lanl_sample.jsonl into the events.raw topic as if it were live.
+"""Replay data/lanl_sample.jsonl into the lanl.raw topic as if it were live.
 
-LANL timestamps are seconds from an arbitrary start, so they are shifted to
-start at the current time. --speed 60 replays one minute of data per second.
+Message, key = host (the source computer):
+  timestamp       when the event is replayed (team format, e.g. 2026-11-03T10:15:30Z)
+  orig_timestamp  the original LANL time as ISO (LANL seconds counted from 1970-01-01)
+  orig_time       the original LANL time in seconds
+  dataset         "lanl"
+  host, dst_host, user, auth_type, logon_type, orientation, success
+
+--speed 60 replays one minute of data per second.
 """
 import argparse
 import json
@@ -10,7 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from common import RAW_TOPIC, producer  # noqa: E402
+from common import DATASET, RAW_TOPIC, iso, producer  # noqa: E402
 
 
 def main():
@@ -20,18 +26,25 @@ def main():
     args = ap.parse_args()
 
     prod = producer()
-    base = int(time.time())
-    t0 = prev = None
+    prev = None
+    now_sec, now_iso, orig_sec, orig_iso = 0, "", None, ""
     with open(args.file) as f:
         for line in f:
             ev = json.loads(line)
-            if t0 is None:
-                t0 = prev = ev["timestamp"]
-            if ev["timestamp"] > prev:
-                time.sleep((ev["timestamp"] - prev) / args.speed)
-                prev = ev["timestamp"]
-            ev["timestamp"] = base + (ev["timestamp"] - t0)
-            prod.send(RAW_TOPIC, ev)
+            t = ev.pop("timestamp")  # the sample file stores the original LANL seconds here
+            if prev is None:
+                prev = t
+            if t > prev:
+                time.sleep((t - prev) / args.speed)
+                prev = t
+            sec = int(time.time())
+            if sec != now_sec:
+                now_sec, now_iso = sec, iso(sec)
+            if t != orig_sec:
+                orig_sec, orig_iso = t, iso(t)
+            msg = {"timestamp": now_iso, "orig_timestamp": orig_iso, "orig_time": t,
+                   "dataset": DATASET, **ev}
+            prod.send(RAW_TOPIC, key=msg["host"], value=msg)
     prod.flush()
 
 
