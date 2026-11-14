@@ -1,4 +1,4 @@
-# OST-SM-Project: host windows (Ghada)
+# Host windows and sink
 
 Part of the team's personal SIEM (PSIEM), on the network dataset CIC-IDS2017.
 My part summarises **how each computer behaves over time**, so that Model B can
@@ -17,14 +17,24 @@ only when all its flows have arrived, even if Kafka partitions are read at diffe
 
 Example (real data): `192.168.10.15`, 12:23:30-12:24:00, 955 flows to 129 computers, 672 SYN.
 
+## Sink
+
+| | |
+|---|---|
+| **Reads** | `network.features` |
+| **Writes** | Elasticsearch `psiem-network-flows` |
+
+Each flow is stored once, even if the sink reads it twice.
+
 ## Files
 
 | File | Content |
 |---|---|
 | `stream/stage1_aggregate.py` | stage 1 (Kafka in, Kafka out) |
 | `common/windows.py` | the counting per computer and window |
-| `common/kafka_io.py` | Kafka connection and JSON messages |
-| `tests/test_stage1.py` | tests of stage 1 |
+| `stream/sink_elasticsearch.py` | sink (Kafka in, Elasticsearch out) |
+| `common/kafka_io.py` | Kafka and Elasticsearch connection |
+| `tests/test_stage1.py`, `tests/test_sink.py` | tests |
 | `notebooks/host_windows_analysis.ipynb` | analysis of the data: why 30 s windows, normal vs attack windows |
 
 ## Install
@@ -44,6 +54,12 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m stream.stage1_aggregate
 ```
 
+4. Start the sink (needs `docker compose up -d`):
+
+```powershell
+.\.venv\Scripts\python.exe -m stream.sink_elasticsearch
+```
+
 Stop with Ctrl+C. The Kafka UI (http://localhost:8080) shows the messages in each topic.
 
 ## Tests
@@ -55,5 +71,6 @@ Stop with Ctrl+C. The Kafka UI (http://localhost:8080) shows the messages in eac
 ## Results
 
 - Tested live on 30,000 real flows: all 29,968 flows from Rihem's stage 1 counted, none dropped.
+- Sink tested live: 29,968 flows stored, no duplicates.
 - Attack windows differ clearly from normal ones (median 31 flows vs 6, 60 SYN vs 2):
   see the notebook.

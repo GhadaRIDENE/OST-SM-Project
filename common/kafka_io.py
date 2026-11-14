@@ -1,6 +1,6 @@
 """Kafka helpers shared by Ghada's stream stages (team rules: infra/README.md).
 
-- The Kafka address comes from the environment: KAFKA_BOOTSTRAP.
+- Addresses come from the environment: KAFKA_BOOTSTRAP and ES_URL (Elasticsearch).
 - Messages are JSON objects; every message key is the host it is about.
 - `timestamp` = processing time, `orig_timestamp` = dataset time, both ISO 8601 UTC.
 """
@@ -14,6 +14,7 @@ import pandas as pd
 from kafka import KafkaConsumer, KafkaProducer
 
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "localhost:9092")
+ES_URL = os.getenv("ES_URL", "http://localhost:9200")
 
 
 def setup_logging() -> None:
@@ -55,12 +56,13 @@ def decode_value(raw: bytes) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
-def make_consumer(topics: list[str], group_id: str) -> KafkaConsumer:
+def make_consumer(topics: list[str], group_id: str, enable_auto_commit: bool = True) -> KafkaConsumer:
     return KafkaConsumer(
         *topics,
         bootstrap_servers=KAFKA_BOOTSTRAP,
         group_id=group_id,
         auto_offset_reset="earliest",  # first run of a group: start from the oldest message
+        enable_auto_commit=enable_auto_commit,
         value_deserializer=decode_value,
     )
 
