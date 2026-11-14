@@ -1,4 +1,4 @@
-# Host windows and sink
+# Host windows, sink and evaluation
 
 Part of the team's personal SIEM (PSIEM), on the network dataset CIC-IDS2017.
 My part summarises **how each computer behaves over time**, so that Model B can
@@ -26,6 +26,23 @@ Example (real data): `192.168.10.15`, 12:23:30-12:24:00, 955 flows to 129 comput
 
 Each flow is stored once, even if the sink reads it twice.
 
+## Evaluation of models A and B
+
+Run once at the end of the final run, when both models have answered Thursday + Friday:
+
+```powershell
+.\.venv\Scripts\python.exe -m batch.evaluate
+```
+
+| | |
+|---|---|
+| **Reads** | `network.predictions-a` (Rihem) and `network.predictions-b` (Ghada), from the start |
+| **Scores** | Thursday + Friday only, and only the flows every model answered |
+| **Prints, per model** | accuracy, attacks caught, false alarms, F1, latency; recall per attack type; detection delay |
+
+Detection delay: per attack and day, the seconds of dataset time from its first flow to
+its first flow predicted as an attack.
+
 ## Files
 
 | File | Content |
@@ -33,8 +50,9 @@ Each flow is stored once, even if the sink reads it twice.
 | `stream/stage1_aggregate.py` | stage 1 (Kafka in, Kafka out) |
 | `common/windows.py` | the counting per computer and window |
 | `stream/sink_elasticsearch.py` | sink (Kafka in, Elasticsearch out) |
+| `batch/evaluate.py` | evaluation of models A and B |
 | `common/kafka_io.py` | Kafka and Elasticsearch connection |
-| `tests/test_stage1.py`, `tests/test_sink.py` | tests |
+| `tests/` | tests |
 | `notebooks/host_windows_analysis.ipynb` | analysis of the data: why 30 s windows, normal vs attack windows |
 
 ## Install
