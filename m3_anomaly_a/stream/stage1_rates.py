@@ -1,39 +1,60 @@
-"""Stage 1: count events per host in tumbling windows (event time).
+"""Stage 1: count events per host in tumbling windows (dataset time), lanl.raw -> host.rates.
 
-Each event is counted twice: for its source computer (role "src", how much a
-machine initiates) and for its destination computer (role "dst", how much a
-machine is logged into).
+Each event is counted twice: for its source computer (role "src") and its
+destination computer (role "dst"). Windows are 10 s of dataset time (`orig_time`).
+
+host.rates message, key = host:
+  timestamp       when stage 1 wrote it (processing time, team format)
+  orig_timestamp  start of the window, dataset time as ISO (LANL seconds counted from 1970-01-01)
+  window_start    the same, in seconds
+  dataset, host, role ("src"/"dst"), count
+  final           true when the window is closed; false for the snapshot written when the stream
+                  goes quiet. A final=true record for the same window may follow and replaces it.
 """
 import os
 import sys
-from collections import defaultdict
-from datetime import datetime, timezone
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from common import RAW_TOPIC, RATES_INDEX, RATES_TOPIC, WINDOW_S, consumer, es, producer  # noqa: E402
+from common import DATASET, RAW_TOPIC, RATES_TOPIC, STAGE1_GROUP, WINDOW_S, consumer, iso, producer  # noqa: E402
+from windowing import Windower  # noqa: E402
+
+# Hosts with at least this many events so far also get zero counts in quiet windows.
+MIN_EVENTS_FOR_ZEROS = int(os.getenv("MIN_EVENTS_FOR_ZEROS", "1000"))
+IDLE_FLUSH_S = float(os.getenv("IDLE_FLUSH_S", "5"))
 
 
-def iso(ts):
-    return datetime.fromtimestamp(ts, timezone.utc).isoformat()
+def publish(recs, prod):
+    now = iso(time.time())
+    for r in recs:
+        prod.send(RATES_TOPIC, key=r["host"], value={
+            "timestamp": now, "orig_timestamp": iso(r["window_start"]), "dataset": DATASET, **r,
+        })
+    prod.flush()
 
 
 def main():
-    cons, prod, client = consumer(RAW_TOPIC, "m3-stage1"), producer(), es()
-    counts = defaultdict(int)  # (window_start, host, role) -> count
-    watermark = 0
-    for msg in cons:
-        ev = msg.value
-        win = int(ev["timestamp"]) // WINDOW_S * WINDOW_S
-        counts[(win, ev["host"], "src")] += 1  # machine initiating the login
-        if ev.get("dst_host"):
-            counts[(win, ev["dst_host"], "dst")] += 1  # machine being logged into
-        watermark = max(watermark, win)
-        # flush windows that are fully behind the watermark
-        for key in [k for k in counts if k[0] < watermark]:
-            w, host, role = key
-            rate = {"window_start": w, "host": host, "role": role, "count": counts.pop(key)}
-            prod.send(RATES_TOPIC, rate)
-            client.index(index=RATES_INDEX, document={**rate, "@timestamp": iso(w)})
+    cons, prod = consumer(RAW_TOPIC, STAGE1_GROUP), producer()
+    win = Windower(WINDOW_S, MIN_EVENTS_FOR_ZEROS)
+    last_msg, idle_flushed = time.time(), True
+    print(f"stage 1 waiting for events on {RAW_TOPIC}", flush=True)
+    while True:
+        batches = cons.poll(timeout_ms=1000, max_records=5000)
+        if batches:
+            for records in batches.values():
+                for msg in records:
+                    win.add(msg.value)
+            recs = win.pop_finished()
+            if recs:
+                publish(recs, prod)
+                print(f"closed windows up to {iso(win.next_flush - WINDOW_S)}: {len(recs)} records"
+                      f" (late events dropped: {win.late})", flush=True)
+            last_msg, idle_flushed = time.time(), False
+        elif not idle_flushed and time.time() - last_msg >= IDLE_FLUSH_S:
+            recs = win.snapshot_open()
+            publish(recs, prod)
+            idle_flushed = True
+            print(f"stream idle: wrote open window ({len(recs)} records, final=false)", flush=True)
 
 
 if __name__ == "__main__":
