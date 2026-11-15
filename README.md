@@ -56,3 +56,17 @@ detect attacks made of many small connections (scans, DoS) that look normal one 
   first flow predicted as attack).
 - Analysis of the windows (why 30 s, normal vs attack windows): `notebooks/ghada_host_windows_analysis.ipynb`.
 - Tested live on 30,000 real flows: all 29,968 flows from Rihem's stage 1 counted and stored, no duplicates.
+
+### Batch 2: training model B
+
+| Command | What it does |
+|---|---|
+| `python -m batch.training --task binary --mode once --input data/monday.csv data/tuesday.csv data/wednesday.csv --output models/model_b_once.joblib` | the model stage 2 uses: trained on Monday-Wednesday, scored live on Thursday + Friday |
+| `python -m batch.training --task binary --mode evaluate --input data/monday.csv data/tuesday.csv data/wednesday.csv data/thursday.csv data/friday.csv --output models/model_b_binary.joblib` | attack or not: trains on the first 70% of each day and label, tests on the last 30% |
+| `python -m batch.training --task multiclass --mode evaluate --input (the 5 days) --output models/model_b_multiclass.joblib` | which attack: the same split, on attack flows only |
+
+- Agreed with Rihem: her cleaning (`clean_frame`), her 25 features and her `is_attack` labels,
+  plus the traffic of the flow's host in the previous 30 s window (`host_*` columns).
+- Model: `RandomForestClassifier(n_estimators=50, max_samples=0.2, min_samples_leaf=5)`, trained
+  on every attack flow and at most 50,000 random normal flows per hour.
+- `--no-host-windows` trains on Rihem's 25 features only, to measure what the host windows add.
