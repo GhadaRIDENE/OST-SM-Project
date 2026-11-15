@@ -17,7 +17,7 @@ import pandas as pd
 
 from common.kafka_io import make_consumer, make_producer, setup_logging
 from common.prediction import predict_flow_frame
-from common.windows import HOST_COLUMNS, HOST_WINDOW_FEATURES, previous_window_end
+from common.windows import HOST_COLUMNS, HOST_WINDOW_FEATURES, previous_window_end, utc_time
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +90,7 @@ class HostWindows:
 def prediction_message(flow: dict, prediction: int, probability: float) -> dict:
     """Same format as Rihem's network.predictions-a, so one Kibana chart compares A and B."""
     now = datetime.now(timezone.utc)
-    entered_kafka = pd.to_datetime(flow["timestamp"], utc=True)  # set by Rihem's stage 1
+    entered_kafka = utc_time(flow["timestamp"])  # set by Rihem's stage 1
     return {
         "flow_key": flow["flow_key"],
         "model": "B",

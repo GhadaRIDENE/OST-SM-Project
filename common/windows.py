@@ -46,14 +46,24 @@ def aggregate_host_windows(flows: pd.DataFrame, window: str = "30s") -> pd.DataF
     )
 
 
+def utc_time(text) -> pd.Timestamp:
+    """One time as UTC (NaT if missing or broken). For one value, much faster than pd.to_datetime."""
+    try:
+        time = pd.Timestamp(text)
+    except (TypeError, ValueError):
+        return pd.NaT
+    return time.tz_localize("UTC") if time.tzinfo is None else time.tz_convert("UTC")
+
+
 def previous_window_end(flow_time, window: str = "30s"):
     """End of a flow's previous window = start of its own window.
 
     The model only uses traffic that ended before the flow's window started, so it
     never sees the future. Works on one time (stream) or a column of times (batch).
     """
-    times = pd.to_datetime(flow_time, utc=True)
-    return times.dt.floor(window) if isinstance(times, pd.Series) else times.floor(window)
+    if isinstance(flow_time, pd.Series):
+        return pd.to_datetime(flow_time, utc=True).dt.floor(window)
+    return utc_time(flow_time).floor(window)
 
 
 def add_previous_host_windows(flows: pd.DataFrame, window: str = "30s") -> pd.DataFrame:
