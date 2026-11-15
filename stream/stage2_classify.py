@@ -1,9 +1,11 @@
-"""Stage 2 (Ghada): model B decides for each flow (network.features) if it is an attack,
-using also its computer's previous 30 s window (network.host-windows). Every answer goes
-to network.predictions-b; attacks are also grouped into alerts (alerts.raw), one per
-attacker -> victim pair per minute.   Run: python -m stream.stage2_classify
-STAGE2_VARIANT=once uses models/model_b_once.joblib; hourly uses model_b_hourly.joblib,
-which is reloaded each time the hourly retraining saves a newer one."""
+"""Stage 2 (Ghada): model B says for each flow if it is an attack.
+
+Reads network.features and network.host-windows, writes one prediction per flow to
+network.predictions-b and one alert per attacker -> victim pair per minute to alerts.raw.
+
+    python -m stream.stage2_classify                                  # model trained once (Mon-Wed)
+    $env:STAGE2_VARIANT="hourly"; python -m stream.stage2_classify    # model retrained every hour
+"""
 import logging
 import os
 import time
@@ -19,15 +21,15 @@ from common.windows import HOST_COLUMNS, HOST_WINDOW_FEATURES, previous_window_e
 
 logger = logging.getLogger(__name__)
 
-FEATURES_TOPIC = os.getenv("STAGE2_FEATURES_TOPIC", "network.features")
-WINDOWS_TOPIC = os.getenv("STAGE2_WINDOWS_TOPIC", "network.host-windows")
-OUTPUT_TOPIC = os.getenv("STAGE2_OUTPUT_TOPIC", "network.predictions-b")
-ALERTS_TOPIC = os.getenv("STAGE2_ALERTS_TOPIC", "alerts.raw")
+FEATURES_TOPIC = "network.features"
+WINDOWS_TOPIC = "network.host-windows"
+OUTPUT_TOPIC = "network.predictions-b"
+ALERTS_TOPIC = "alerts.raw"
 VARIANT = os.getenv("STAGE2_VARIANT", "once")  # "once" (Mon-Wed) or "hourly" (retrained every hour)
-GROUP_ID = os.getenv("STAGE2_GROUP_ID", f"ghada-stage2-{VARIANT}")
-MODEL_PATH = os.getenv("STAGE2_MODEL", f"models/model_b_{VARIANT}.joblib")
-WINDOW_SIZE = os.getenv("STAGE1_WINDOW_SIZE", "30s")  # same as stage 1
-MAX_WAIT_SECONDS = float(os.getenv("STAGE2_MAX_WAIT", "30"))
+GROUP_ID = f"ghada-stage2-{VARIANT}"
+MODEL_PATH = f"models/model_b_{VARIANT}.joblib"  # the hourly model is reloaded when a newer one is saved
+WINDOW_SIZE = "30s"  # same as stage 1
+MAX_WAIT_SECONDS = 30  # a flow waits at most this long for its host window
 ALERT_GRACE = pd.Timedelta("10s")  # a minute is over once a flow 10 s after its end is seen (as model A)
 IDLE_SECONDS = 10  # no new flow for this long (the replay ended): send the alerts still open
 
