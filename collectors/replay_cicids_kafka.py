@@ -3,9 +3,9 @@
 Reads each day's CSV, puts the flows in time order (the files are not sorted), and sends
 one JSON message per flow to `network.raw`, at a fixed rate.
 
-    python src/replay.py                                 # all 5 days, 500 flows per second (about 70 minutes)
-    python src/replay.py --days tuesday --limit 5000     # quick test: first 5,000 Tuesday flows
-    python src/replay.py --rate 0                        # as fast as possible
+    python -m collectors.replay_cicids_kafka                               # all 5 days, 500 flows per second (about 70 minutes)
+    python -m collectors.replay_cicids_kafka --days tuesday --limit 5000   # quick test: first 5,000 Tuesday flows
+    python -m collectors.replay_cicids_kafka --rate 0                      # as fast as possible
 
 Message:
 - value: every CSV column, unchanged (stage 1 does the cleaning), plus `day` and `dataset`;

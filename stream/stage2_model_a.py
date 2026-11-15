@@ -1,14 +1,14 @@
 """Stage 2: classify network flows normal / attack with model A (online: it keeps learning).
 
 Model A is an Adaptive Random Forest (ARF, Gomes et al. 2017) from River, chosen over a
-Hoeffding Adaptive Tree on Tuesday + Wednesday (see PIPELINE1_OVERVIEW.md).
+Hoeffding Adaptive Tree on Tuesday + Wednesday.
 
 For every flow, "test-then-train":
 1. predict: probability that the flow is an attack; "attack" if it is >= the threshold;
 2. learn: then learn from the true label (`is_attack`), so the score is measured before
    the model has seen the answer.
 
-This file has no Kafka code, so it can be tested on the CSVs. `stage2_stream.py` runs it on Kafka.
+This file has no Kafka code, so it can be tested on the CSVs. `stage2_model_a_stream.py` runs it on Kafka.
 - `ModelA.predict_then_learn(features, is_attack)`: the model step for one flow.
 - `ModelA.process(message)`: one `network.features` message in -> the prediction message
   (for `network.predictions-a`) and the list of finished alerts (for `alerts.raw`, Luka's format).

@@ -1,10 +1,10 @@
 """Stage 1 on Kafka: network.raw -> prepare features -> network.features.
 
-Reads raw flows (sent by replay.py), applies the stage 1 rules from stage1_features.py
-(the code tested in notebook 03), and writes one clean message per flow.
+Reads raw flows (sent by collectors/replay_cicids_kafka.py), applies the stage 1 rules from
+stage1_features.py (the code tested in notebook rihem_03), and writes one clean message per flow.
 
-    python src/stage1_stream.py                  # runs until Ctrl+C
-    python src/stage1_stream.py --idle-exit 15   # stops after 15 s without new messages (for tests)
+    python -m stream.stage1_features_stream                  # runs until Ctrl+C
+    python -m stream.stage1_features_stream --idle-exit 15   # stops after 15 s without new messages (for tests)
 
 - Consumer group `rihem-stage1`: Kafka remembers how far stage 1 got, so after a restart it
   continues where it stopped instead of starting over.
@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from kafka import KafkaConsumer, KafkaProducer
 from kafka.serializer import DefaultSerializer, JsonSerializer
 
-from stage1_features import FeaturePreparer
+from stream.stage1_features import FeaturePreparer
 
 DATASET = "cicids2017"
 

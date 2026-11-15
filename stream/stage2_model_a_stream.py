@@ -1,14 +1,14 @@
 """Stage 2 on Kafka: network.features -> model A -> network.predictions-a (+ alerts.raw).
 
-Reads the clean flows written by stage 1 and, for each flow, runs model A from stage2_model.py
+Reads the clean flows written by stage 1 and, for each flow, runs model A from stage2_model_a.py
 (predict first, then learn the true label). Writes one prediction per flow, and one alert per
 attacker -> victim pair per minute with flows predicted as attack (see AlertGrouper). Ghada's
 sink copies network.predictions-a into Elasticsearch (`psiem-network-predictions`), so this
 script talks only to Kafka.
 
-    python src/stage2_stream.py                  # continue with the saved model, until Ctrl+C
-    python src/stage2_stream.py --fresh          # final run: new empty model, read network.features from the start
-    python src/stage2_stream.py --idle-exit 15   # stop after 15 s without new messages (for tests)
+    python -m stream.stage2_model_a_stream                  # continue with the saved model, until Ctrl+C
+    python -m stream.stage2_model_a_stream --fresh          # final run: new empty model, read network.features from the start
+    python -m stream.stage2_model_a_stream --idle-exit 15   # stop after 15 s without new messages (for tests)
 
 - Consumer group `rihem-stage2`.
 - The model and Kafka's bookmark (offsets) are saved together, every `--save-every` seconds and
@@ -31,7 +31,7 @@ from pathlib import Path
 from kafka import ConsumerRebalanceListener, KafkaConsumer, KafkaProducer
 from kafka.serializer import DefaultSerializer, JsonSerializer
 
-from stage2_model import MODEL_FILE, ModelA
+from stream.stage2_model_a import MODEL_FILE, ModelA
 
 IDLE_FLUSH_SECONDS = 10   # no new flow for this long: send the alert groups still open
 
