@@ -33,5 +33,10 @@ assert doc['alert_count'] == 3
 assert doc['duration_seconds'] == 120
 assert doc['sources'] == ['model_a', 'model_b']
 
+grouped = alert_at('C', 0)
+grouped['count'] = 1621
+inc = builder.add_alert(grouped)
+assert inc['alert_count'] == 1621, inc['alert_count']
+
 print('all incident tests passed')
 print(doc)
