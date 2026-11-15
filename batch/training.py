@@ -14,16 +14,26 @@ from sklearn.metrics import classification_report
 from batch.evaluate import recall_per_attack, scores
 from common.prediction import predict_flow_frame
 from common.windows import HOST_COLUMNS, add_previous_host_windows
-from stream.stage1_features import clean_frame, load_config
+from stream.stage1_features import EXTRA, IDENTITY, clean_frame, load_config, snake
 
 NORMAL_FLOWS_PER_HOUR = 50_000  # all attack flows are kept
 TRAIN_SHARE = 0.7
 SEED = 0
 
 
+def used_columns() -> set[str]:
+    """The CSV columns the training needs (about 40 of 91), so all five days fit in memory."""
+    config = load_config()
+    features = [snake(column) for column in config["source_columns"]]
+    return set(features + config["cleaning"]["negative_to_zero"] + IDENTITY + EXTRA + ["label"])
+
+
 def load_flows(paths: Sequence[str | Path]) -> pd.DataFrame:
     """Read and clean the CSVs, sorted by time."""
-    frames = [clean_frame(pd.read_csv(path, dtype={"Timestamp": str}, low_memory=False)) for path in paths]
+    used = used_columns()
+    frames = [clean_frame(pd.read_csv(path, usecols=lambda column: snake(column) in used,
+                                      dtype={"Timestamp": str}, low_memory=False))
+              for path in paths]
     flows = pd.concat(frames, ignore_index=True)
     flows["orig_timestamp"] = pd.to_datetime(flows["timestamp"], utc=True)  # time in the dataset
     return flows.sort_values("orig_timestamp", kind="stable", ignore_index=True)
