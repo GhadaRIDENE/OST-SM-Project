@@ -66,7 +66,11 @@ class Stage2Tests(unittest.TestCase):
         alert = next(a for a in sent if a["host"] == "8.8.8.8")
         self.assertEqual(alert["alert_id"], "model_b-192.168.10.5-8.8.8.8-2026-11-14T15:00")
         self.assertEqual(alert["timestamp"], "2026-11-14T15:00:00Z")  # start of the minute
-        self.assertEqual((alert["count"], alert["score"], alert["first_flow_key"]), (2, 0.9, "monday-45"))
+        self.assertEqual((alert["count"], alert["score"], alert["flow_key"]), (2, 0.9, "monday-45"))
+        self.assertEqual(list(alert), [  # the same fields as Rihem's model A alerts
+            "alert_id", "timestamp", "source_stage", "dataset", "host", "label", "score", "src_ip",
+            "dst_ip", "dst_port", "flow_key", "true_label", "count", "distinct_dst_ports"])
+        self.assertEqual((alert["true_label"], alert["distinct_dst_ports"]), ("BENIGN", 1))
         for field in ["alert_id", "timestamp", "source_stage", "dataset", "host", "label", "score"]:
             self.assertNotIn(alert[field], (None, ""), field)  # Luka's fields
         self.assertEqual((alert["source_stage"], alert["label"]), ("model_b", "attack"))

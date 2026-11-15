@@ -7,6 +7,7 @@ which is reloaded each time the hourly retraining saves a newer one."""
 import logging
 import os
 import time
+from collections import Counter
 from datetime import datetime, timezone
 
 import joblib
@@ -118,11 +119,13 @@ class AlertGroups:
         minute = pd.Timestamp(prediction["timestamp"]).floor("min")
         key = (prediction["src_ip"], prediction["dst_ip"], minute)
         if key not in self.groups:
-            self.groups[key] = {"count": 0, "score": 0.0, "first_flow_key": prediction["flow_key"],
-                                "dataset": prediction["dataset"]}
+            self.groups[key] = {"first": prediction, "count": 0, "score": 0.0,
+                                "ports": set(), "true_labels": Counter()}
         group = self.groups[key]
         group["count"] += 1
         group["score"] = max(group["score"], prediction["probability"])  # the highest score
+        group["ports"].add(prediction["dst_port"])
+        group["true_labels"][prediction["label"]] += 1
 
     def ready(self, now: pd.Timestamp, all_groups: bool = False) -> list[dict]:
         """The alerts of the minutes that are over (all of them when stage 2 stops)."""
@@ -131,17 +134,23 @@ class AlertGroups:
 
 
 def alert_message(src_ip: str, dst_ip: str, minute: pd.Timestamp, group: dict) -> dict:
-    """Alert in Luka's common/schema.py format, plus count and first_flow_key."""
+    """Alert in Luka's common/schema.py format, with the same fields as Rihem's model A."""
+    first = group["first"]  # the group's first flow
     return {
         "alert_id": f"model_b-{src_ip}-{dst_ip}-{minute:%Y-%m-%dT%H:%M}",
         "timestamp": f"{minute:%Y-%m-%dT%H:%M}:00Z",  # start of the minute, the same as model A
         "source_stage": "model_b",
-        "dataset": group["dataset"],
+        "dataset": first["dataset"],
         "host": dst_ip,  # the attacked computer
         "label": "attack",
         "score": group["score"],
+        "src_ip": src_ip,
+        "dst_ip": dst_ip,
+        "dst_port": first["dst_port"],
+        "flow_key": first["flow_key"],
+        "true_label": group["true_labels"].most_common(1)[0][0],  # for scoring only
         "count": group["count"],  # attack flows from src_ip to dst_ip in this minute
-        "first_flow_key": group["first_flow_key"],
+        "distinct_dst_ports": len(group["ports"]),  # many ports = looks like a port scan
     }
 
 
