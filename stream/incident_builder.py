@@ -89,7 +89,8 @@ class IncidentBuilder:
     def _update(self, incident, alert, t):
         incident['start'] = min(incident['start'], t)
         incident['end'] = max(incident['end'], t)
-        incident['alert_count'] += 1
+        flows = int(alert.get('count', 1) or 1)
+        incident['alert_count'] += flows
         if len(incident['alert_ids']) < MAX_IDS_PER_INCIDENT:
             incident['alert_ids'].append(alert['alert_id'])
         incident['sources'].add(alert['source_stage'])
