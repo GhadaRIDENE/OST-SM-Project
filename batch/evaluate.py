@@ -47,8 +47,9 @@ def scores(p: pd.DataFrame) -> pd.DataFrame:
             "attacks caught": g.loc[attack, "prediction"].mean(),
             "false alarms": g.loc[~attack, "prediction"].mean(),
             "F1": f1_score(g["is_attack"], g["prediction"], zero_division=0),
-            "median latency (ms)": g["latency_ms"].median(),
         }
+        if "latency_ms" in g:  # only live predictions have a latency
+            rows[model]["median latency (ms)"] = g["latency_ms"].median()
     return pd.DataFrame(rows).T
 
 
