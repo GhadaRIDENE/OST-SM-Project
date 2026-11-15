@@ -13,6 +13,9 @@ ES_URL = os.getenv("ES_URL", "http://localhost:9200")
 RAW_TOPIC = os.getenv("RAW_TOPIC", "lanl.raw")        # LANL replay -> stage 1 (and Slim)
 RATES_TOPIC = os.getenv("RATES_TOPIC", "host.rates")  # stage 1 -> stage 2
 STAGE1_GROUP = os.getenv("STAGE1_GROUP", "hajer-stage1")  # team rule: <member>-<stage>
+SCORES_TOPIC = os.getenv("SCORES_TOPIC", "host.anomaly-scores-a")  # stage 2 output
+ALERTS_TOPIC = os.getenv("ALERTS_TOPIC", "alerts.raw")             # shared alert inbox (format: Luka's schema)
+STAGE2_GROUP = os.getenv("STAGE2_GROUP", "hajer-stage2")
 DATASET = "lanl"
 WINDOW_S = 10
 

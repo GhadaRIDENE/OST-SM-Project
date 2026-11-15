@@ -21,7 +21,8 @@ from common import DATASET, RAW_TOPIC, iso, producer  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--file", default=os.path.join("..", "..", "data", "lanl_sample.jsonl"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    ap.add_argument("--file", default=os.path.join(here, "..", "..", "data", "lanl_sample.jsonl"))
     ap.add_argument("--speed", type=float, default=60.0)
     args = ap.parse_args()
 
