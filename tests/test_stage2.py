@@ -1,0 +1,94 @@
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import joblib
+import pandas as pd
+
+from common.kafka_io import encode_value
+from common.windows import HOST_COLUMNS, HOST_WINDOW_FEATURES
+from stream.stage2_classify import AlertGroups, HostWindows, ModelFile, model_input, prediction_message
+from tests.test_stage1 import feature_flow
+
+
+class Stage2Tests(unittest.TestCase):
+    def test_flow_gets_its_host_previous_window(self) -> None:
+        windows = HostWindows("30s")
+        flow = feature_flow(45)
+        windows.add({"host": "192.168.10.5", "window_end": "2017-07-03T08:00:30Z",
+                     **{name: 3 for name in HOST_WINDOW_FEATURES}})
+        self.assertFalse(windows.is_ready(flow))  # waits one window of slack
+
+        windows.add({"host": "other", "window_end": "2017-07-03T08:01:00Z"})
+
+        self.assertTrue(windows.is_ready(flow))
+        row = model_input(flow, windows.previous_window(flow))
+        self.assertEqual(row["flow_duration"], 100.0)
+        self.assertEqual([row[c] for c in HOST_COLUMNS], [3] * len(HOST_COLUMNS))
+
+    def test_host_without_traffic_gets_zeros(self) -> None:
+        row = model_input(feature_flow(45), None)
+        self.assertEqual([row[c] for c in HOST_COLUMNS], [0] * len(HOST_COLUMNS))
+
+    def test_prediction_has_the_same_fields_as_rihem_model_a(self) -> None:
+        prediction = prediction_message(feature_flow(45), 1, 0.9)
+
+        fields = [  # Rihem's network.predictions-a fields, plus `variant`, without rolling_accuracy
+            "flow_key", "model", "variant", "dataset", "timestamp", "orig_timestamp", "predicted_at",
+            "latency_ms", "src_ip", "dst_ip", "dst_port", "protocol", "prediction",
+            "probability", "label", "is_attack", "correct",
+        ]
+        self.assertEqual(list(prediction), fields)
+        self.assertEqual((prediction["model"], prediction["variant"]), ("B", "once"))
+        self.assertEqual((prediction["prediction"], prediction["probability"]), (1, 0.9))
+        self.assertEqual(prediction["correct"], 0)  # predicted attack, true label is normal
+        self.assertEqual(prediction["timestamp"], feature_flow(45)["timestamp"])  # when it entered Kafka
+        self.assertRegex(prediction["predicted_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
+        self.assertGreater(prediction["latency_ms"], 0)
+        json.loads(encode_value(prediction))  # can be sent to Kafka
+
+    def test_attacks_are_grouped_per_pair_and_minute(self) -> None:
+        alerts = AlertGroups()
+        first, second = feature_flow(45), feature_flow(46)               # same pair, same minute
+        other_victim = feature_flow(47, dst="10.0.0.9")
+        alerts.add(prediction_message(first, 1, 0.7))
+        alerts.add(prediction_message(second, 1, 0.9))
+        alerts.add(prediction_message(other_victim, 1, 0.8))
+
+        minute_end = pd.Timestamp(first["timestamp"]).floor("min") + pd.Timedelta("1min")
+        self.assertEqual(alerts.ready(minute_end), [])                  # waits for late flows
+        sent = alerts.ready(minute_end + pd.Timedelta("60s"))
+
+        self.assertEqual(len(sent), 2)
+        alert = next(a for a in sent if a["host"] == "8.8.8.8")
+        self.assertEqual(alert["alert_id"], "model_b-192.168.10.5-8.8.8.8-2026-11-14T15:00")
+        self.assertEqual(alert["timestamp"], "2026-11-14T15:00:00Z")  # start of the minute
+        self.assertEqual((alert["count"], alert["score"], alert["first_flow_key"]), (2, 0.9, "monday-45"))
+        for field in ["alert_id", "timestamp", "source_stage", "dataset", "host", "label", "score"]:
+            self.assertNotIn(alert[field], (None, ""), field)  # Luka's fields
+        self.assertEqual((alert["source_stage"], alert["label"]), ("model_b", "attack"))
+        self.assertEqual(alerts.groups, {})                             # each group sent once
+
+    def test_all_alerts_are_sent_when_stage2_stops(self) -> None:
+        alerts = AlertGroups()
+        alerts.add(prediction_message(feature_flow(45), 1, 0.9))
+        self.assertEqual(len(alerts.ready(pd.Timestamp("2000-01-01", tz="UTC"), all_groups=True)), 1)
+
+    def test_a_newer_model_file_is_loaded_again(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "model.joblib"
+            joblib.dump({"trained_until": "hour 1"}, path)
+            model_file = ModelFile(str(path))
+            self.assertEqual(model_file.latest()["trained_until"], "hour 1")
+
+            joblib.dump({"trained_until": "hour 2"}, path)
+            os.utime(path, (time.time() + 10, time.time() + 10))  # saved later
+            self.assertEqual(model_file.latest()["trained_until"], "hour 2")
+
+
+
+if __name__ == "__main__":
+    unittest.main()
