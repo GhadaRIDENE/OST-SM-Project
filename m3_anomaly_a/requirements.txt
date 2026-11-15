@@ -1,2 +1,5 @@
 kafka-python>=2.2
 elasticsearch>=8.19,<9
+pandas>=2.2
+scikit-learn>=1.5
+sktime>=0.38
