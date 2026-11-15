@@ -70,3 +70,9 @@ detect attacks made of many small connections (scans, DoS) that look normal one 
 - Model: `RandomForestClassifier(n_estimators=50, max_samples=0.2, min_samples_leaf=5)`, trained
   on every attack flow and at most 50,000 random normal flows per hour.
 - `--no-host-windows` trains on Rihem's 25 features only, to measure what the host windows add.
+- Results on all five days (test = last 30% of each day and label, 629,527 flows), about 1 minute per model:
+  - attack or not: 99.71% of attacks caught, 0.73% false alarms, F1 0.987. Weak only on very
+    rare or slow attacks: DoS Slowhttptest 70%, Infiltration 10%, Heartbleed and SQL Injection
+    (3 test flows each) missed.
+  - which attack: 87% accuracy; most errors are Portscan and Infiltration - Portscan mixed up
+    (the same kind of traffic).
