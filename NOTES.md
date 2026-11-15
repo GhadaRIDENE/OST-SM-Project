@@ -116,3 +116,19 @@ Stop it with Ctrl+C.
 - Running the job twice gives the same result, because each row has a fixed id.
 - Lesson: let Elasticsearch do the counting, so Python only gets the small answer.
 - Check: the sum of the alert counts by label must equal the total alerts for the day.
+
+## Adding a statistic
+- Adding one line to the TERMS list creates a new statistic. Running the job again saves the new rows.
+- Lesson: check the data with a plain search first if a new statistic doesn't appear.
+
+## Cluster features (Day 23)
+- Turned alerts into numbers: score, base points, hour (sine and cosine), public or private addresses, one column per attack family, and one column per detector.
+- The hour uses sine and cosine so 23:00 and 00:00 are close together, like on a clock.
+- One-hot encoding turns a category into 0/1 columns, so categories are compared without ranking them.
+- Lesson: the table has 18 columns, and clustering needs over 1000 alerts to be meaningful.
+
+## KMeans clustering (Day 24)
+- KMeans places k centers, assigns each alert to the nearest one, moves each center to the middle of its alerts, and repeats.
+- The silhouette score (from -1 to 1) measures how clean the groups are. We try k = 2 to 8 and keep the best.
+- Each cluster gets a readable name from its most common attack family, detector, and average score.
+- Lesson: with fake data, the silhouette is low and the clusters mostly separate attack families. Real alerts should show more useful patterns.

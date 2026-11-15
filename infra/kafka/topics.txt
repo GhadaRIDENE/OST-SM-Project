@@ -1,0 +1,37 @@
+# PSIEM Kafka topics: the ONLY place topics are created (automatic creation is off).
+# The kafka-init container reads this file at every `docker compose up`; existing topics are left alone.
+#
+# One line per topic:   <name> <partitions>
+# Naming rule: <area>.<what>, lowercase, words joined by "-", never "_" (Kafka mixes up "." and "_").
+# Key rule: every message's key is the host it is about (src_ip for flows, host for events and alerts),
+#           so each host's messages stay in order on one partition.
+# Owner = the ONLY person who writes to that topic and defines its message format.
+# Change a topic only with its owner. The one exception is alerts.raw (see below).
+#
+# Topic                   Partitions   # Owner | written by -> read by
+
+# ---------- Data sources: one per dataset, owned by whoever brings the data in ----------
+# (The partner on the same dataset stores it in Elasticsearch for the batch jobs: see infra/README.md)
+network.raw               3            # Rihem | CIC-IDS2017 replay -> stage 1 Rihem
+lanl.raw                  3            # Hajer | LANL replay -> stage 1 Hajer, stage 1 Slim, sink Slim
+beats.raw                 3            # Luka  | laptop events from Winlogbeat / Filebeat -> stage 1 Slim, sink Luka
+
+# ---------- Stage outputs: exactly 2 per member (stage 1, stage 2) ----------
+# Rihem: Pipeline 1, model A
+network.features          3            # Rihem | stage 1 (25 features per flow + backward bytes) -> stage 1 Ghada, stage 2 Rihem, stage 2 Ghada, sink Ghada
+network.predictions-a     3            # Rihem | stage 2 (model A, normal/attack per flow) -> Elasticsearch
+# Ghada: model B
+network.host-windows      3            # Ghada | stage 1 (traffic per host per time window) -> stage 2 Ghada
+network.predictions-b     3            # Ghada | stage 2 (model B, normal/attack per flow) -> Elasticsearch
+# Hajer: anomaly A
+host.rates                3            # Hajer | stage 1 (event rates per host) -> stage 2 Hajer
+host.anomaly-scores-a     3            # Hajer | stage 2 (anomaly A score per host) -> Elasticsearch
+# Slim: anomaly B
+host.events               3            # Slim  | stage 1 (cleaned, normalized host events) -> stage 2 Slim
+host.anomaly-scores-b     3            # Slim  | stage 2 (anomaly B score per host) -> Elasticsearch
+# Luka: correlation
+alerts.enriched           3            # Luka  | stage 1 (filtered + enriched alerts) -> stage 2 Luka
+alerts.incidents          3            # Luka  | stage 2 (alerts linked into incidents) -> Elasticsearch
+
+# ---------- Shared inbox: the only topic with several writers ----------
+alerts.raw                3            # Team (format: Luka's common/schema.py) | stage 2 of Rihem, Ghada, Hajer, Slim -> stage 1 Luka

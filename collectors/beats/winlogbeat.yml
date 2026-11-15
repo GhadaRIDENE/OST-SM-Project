@@ -12,7 +12,7 @@ fields_under_root: true
 
 output.kafka:
   hosts: ['localhost:9092']
-  topic: 'raw-logs'
+  topic: 'beats.raw'
   required_acks: 1
   compression: gzip
   max_message_bytes: 1000000
