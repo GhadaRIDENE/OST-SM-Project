@@ -29,7 +29,8 @@ infra/kafka/topics.txt.
 Datasets are not in git. Put them in `data/` (ignored by git).
 
 - LANL: https://csr.lanl.gov/data/cyber1/ (auth.txt.gz and redteam.txt.gz)
-- CIC-IDS2017: TODO add the download link
+- CIC-IDS2017: [TODO add the download link](https://intrusion-detection.distrinet-research.be/CNS2022/
+)
 - Laptop logs: TODO describe
 
 ## Working together
