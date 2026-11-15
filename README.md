@@ -76,3 +76,18 @@ detect attacks made of many small connections (scans, DoS) that look normal one 
     (3 test flows each) missed.
   - which attack: 87% accuracy; most errors are Portscan and Infiltration - Portscan mixed up
     (the same kind of traffic).
+
+### Stage 2: model B on the live flows
+
+| Reads | Writes | Run |
+|---|---|---|
+| `network.features`, `network.host-windows` | `network.predictions-b` (one per flow), `alerts.raw` (one per attacker -> victim pair per minute) | `python -m stream.stage2_classify` |
+
+- Uses `models/model_b_once.joblib` (trained on Monday-Wednesday). `$env:STAGE2_VARIANT="hourly"` uses
+  the model retrained every hour instead, reloaded each time a newer one is saved.
+- Predictions have the same fields as model A's, with `model` = `B` and `variant` = `once` / `hourly`.
+- Alerts have the same fields as model A's: `alert_id` = `model_b-<src_ip>-<dst_ip>-<minute>`,
+  `timestamp` = start of the minute, `host` = the attacked computer, `count`, `true_label` (for scoring only).
+- Tested live on 100,000 Thursday flows: every flow answered once, none missed; alert counts add up
+  to the predicted attacks, no repeated `alert_id`. The once model catches almost none of Thursday's
+  web attacks (104 flows), because Monday-Wednesday has no web attacks: the hourly model is meant to fix this.
