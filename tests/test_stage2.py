@@ -58,9 +58,11 @@ class Stage2Tests(unittest.TestCase):
         alerts.add(prediction_message(second, 1, 0.9))
         alerts.add(prediction_message(other_victim, 1, 0.8))
 
-        minute_end = pd.Timestamp(first["timestamp"]).floor("min") + pd.Timedelta("1min")
-        self.assertEqual(alerts.ready(minute_end), [])                  # waits for late flows
-        sent = alerts.ready(minute_end + pd.Timedelta("60s"))
+        later_flow = {**feature_flow(48), "timestamp": "2026-11-14T15:01:05.000Z"}
+        alerts.add(prediction_message(later_flow, 0, 0.1))                # normal flow, 5 s after the minute
+        self.assertEqual(alerts.ready(), [])                            # waits 10 s for late flows
+        alerts.add(prediction_message({**later_flow, "timestamp": "2026-11-14T15:01:10.000Z"}, 0, 0.1))
+        sent = alerts.ready()
 
         self.assertEqual(len(sent), 2)
         alert = next(a for a in sent if a["host"] == "8.8.8.8")
@@ -79,7 +81,8 @@ class Stage2Tests(unittest.TestCase):
     def test_all_alerts_are_sent_when_stage2_stops(self) -> None:
         alerts = AlertGroups()
         alerts.add(prediction_message(feature_flow(45), 1, 0.9))
-        self.assertEqual(len(alerts.ready(pd.Timestamp("2000-01-01", tz="UTC"), all_groups=True)), 1)
+        self.assertEqual(alerts.ready(), [])                            # the minute is not over
+        self.assertEqual(len(alerts.ready(all_groups=True)), 1)
 
     def test_a_newer_model_file_is_loaded_again(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

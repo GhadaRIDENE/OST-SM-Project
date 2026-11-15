@@ -28,7 +28,8 @@ GROUP_ID = os.getenv("STAGE2_GROUP_ID", f"ghada-stage2-{VARIANT}")
 MODEL_PATH = os.getenv("STAGE2_MODEL", f"models/model_b_{VARIANT}.joblib")
 WINDOW_SIZE = os.getenv("STAGE1_WINDOW_SIZE", "30s")  # same as stage 1
 MAX_WAIT_SECONDS = float(os.getenv("STAGE2_MAX_WAIT", "30"))
-ALERT_DELAY = pd.Timedelta("60s")  # a minute's alerts are sent 60 s after it ends, so late flows count
+ALERT_GRACE = pd.Timedelta("10s")  # a minute is over once a flow 10 s after its end is seen (as model A)
+IDLE_SECONDS = 10  # no new flow for this long (the replay ended): send the alerts still open
 
 
 def model_input(flow: dict, window: dict | None) -> dict:
@@ -110,14 +111,21 @@ def prediction_message(flow: dict, prediction: int, probability: float) -> dict:
 
 
 class AlertGroups:
-    """Attacks grouped by attacker (src_ip), victim (dst_ip) and minute of the live timestamp."""
+    """Attacks grouped by attacker (src_ip), victim (dst_ip) and minute of the live timestamp.
+    Time is read from the flows, not the clock (as in model A): when stage 2 catches up on a
+    backlog, the clock would close every minute at once and split its alerts."""
 
     def __init__(self) -> None:
         self.groups: dict[tuple[str, str, pd.Timestamp], dict] = {}
+        self.newest: pd.Timestamp | None = None  # newest live timestamp seen
 
     def add(self, prediction: dict) -> None:
-        minute = pd.Timestamp(prediction["timestamp"]).floor("min")
-        key = (prediction["src_ip"], prediction["dst_ip"], minute)
+        """Every flow moves the time forward; only attacks go into a group."""
+        flow_time = pd.Timestamp(prediction["timestamp"])
+        self.newest = flow_time if self.newest is None else max(self.newest, flow_time)
+        if prediction["prediction"] != 1:
+            return
+        key = (prediction["src_ip"], prediction["dst_ip"], flow_time.floor("min"))
         if key not in self.groups:
             self.groups[key] = {"first": prediction, "count": 0, "score": 0.0,
                                 "ports": set(), "true_labels": Counter()}
@@ -127,9 +135,10 @@ class AlertGroups:
         group["ports"].add(prediction["dst_port"])
         group["true_labels"][prediction["label"]] += 1
 
-    def ready(self, now: pd.Timestamp, all_groups: bool = False) -> list[dict]:
-        """The alerts of the minutes that are over (all of them when stage 2 stops)."""
-        over = [key for key in self.groups if all_groups or key[2] + pd.Timedelta("1min") + ALERT_DELAY <= now]
+    def ready(self, all_groups: bool = False) -> list[dict]:
+        """The alerts of the minutes that are over (all of them when stage 2 stops or is idle)."""
+        over = [key for key in self.groups
+                if all_groups or key[2] + pd.Timedelta("1min") + ALERT_GRACE <= self.newest]
         return [alert_message(*key, self.groups.pop(key)) for key in over]
 
 
@@ -163,6 +172,7 @@ def main() -> None:
     windows = HostWindows()
     alerts = AlertGroups()
     waiting: list[tuple[dict, float]] = []  # (flow, time it arrived)
+    last_flow = time.monotonic()
 
     def classify(flows: list[dict]) -> None:
         if not flows:
@@ -172,13 +182,12 @@ def main() -> None:
         for flow, predicted, probability in zip(flows, result["model_b_prediction"], result["attack_probability"]):
             prediction = prediction_message(flow, int(predicted), float(probability))
             producer.send(OUTPUT_TOPIC, key=flow["src_ip"], value=prediction)
-            if prediction["prediction"] == 1:
-                alerts.add(prediction)
+            alerts.add(prediction)
         producer.flush()
         logger.info("Classified %d flows, %d attacks", len(flows), int(result["model_b_prediction"].sum()))
 
     def send_alerts(all_groups: bool = False) -> None:
-        for alert in alerts.ready(pd.Timestamp.now(tz="UTC"), all_groups):
+        for alert in alerts.ready(all_groups):
             producer.send(ALERTS_TOPIC, key=alert["host"], value=alert)
         producer.flush()
 
@@ -194,6 +203,7 @@ def main() -> None:
                         windows.add(record.value)
                     else:
                         waiting.append((record.value, time.monotonic()))
+                        last_flow = time.monotonic()
 
             now = time.monotonic()
             ready, still_waiting = [], []
@@ -204,7 +214,7 @@ def main() -> None:
                     still_waiting.append((flow, arrived))
             waiting = still_waiting
             classify(ready)
-            send_alerts()
+            send_alerts(all_groups=not waiting and now - last_flow >= IDLE_SECONDS)
     except KeyboardInterrupt:
         logger.info("Stopped (Ctrl+C).")
     finally:
