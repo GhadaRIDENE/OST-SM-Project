@@ -1,5 +1,10 @@
-data/
+# Datasets are large: keep them local, commit only the README
+data/*
+!data/README.md
+
+# Saved models: rebuilt by running the stages, and they change all the time
 models/
+
 logs/
 .venv/
 __pycache__/
