@@ -42,3 +42,76 @@ def normalize_lanl_event(event):
             event.get("orig_timestamp")
         ),
     }
+
+
+
+def main():
+    import json
+
+    from confluent_kafka import Consumer, KafkaException
+    from common import config
+    from common.kafka_utils import make_producer
+
+    consumer = Consumer({
+        "bootstrap.servers": config.KAFKA_BOOTSTRAP,
+        "group.id": "slim-stage1",
+        "auto.offset.reset": "earliest",
+        "enable.auto.commit": False,
+    })
+
+    producer = make_producer()
+
+    consumer.subscribe(["lanl.raw"])
+
+    print("Stage 1: lanl.raw -> host.events")
+
+    try:
+        while True:
+            msg = consumer.poll(1.0)
+
+            if msg is None:
+                continue
+
+            if msg.error():
+                raise KafkaException(msg.error())
+
+            event = json.loads(
+                msg.value().decode("utf-8")
+            )
+
+            cleaned = normalize_lanl_event(event)
+
+            errors = []
+
+            def delivery_report(error, message):
+                if error is not None:
+                    errors.append(error)
+
+            producer.produce(
+                "host.events",
+                key=cleaned["host"],
+                value=json.dumps(cleaned).encode("utf-8"),
+                on_delivery=delivery_report,
+            )
+
+            if producer.flush(10) != 0 or errors:
+                raise RuntimeError("Message delivery failed")
+
+            consumer.commit(
+                message=msg,
+                asynchronous=False,
+            )
+
+            print(
+                f"Normalized event: {cleaned['host']}"
+            )
+
+    except KeyboardInterrupt:
+        print("Stopping Stage 1")
+
+    finally:
+        consumer.close()
+
+
+if __name__ == "__main__":
+    main()
