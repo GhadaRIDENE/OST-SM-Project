@@ -4,3 +4,6 @@ data/*
 
 # Python cache files
 __pycache__/
+
+# Saved models: rebuilt by running the stages, and they change all the time
+models/
