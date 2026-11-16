@@ -96,6 +96,8 @@ and the sink must have run first.
 - Uses `models/model_b_once.joblib` (trained on Monday-Wednesday). `$env:STAGE2_VARIANT="hourly"` uses
   the model retrained every hour instead, reloaded each time a newer one is saved.
 - Predictions have the same fields as model A's, with `model` = `B` and `variant` = `once` / `hourly`.
+- Only the `once` version sends alerts (the `hourly` one writes predictions only), so Luka never
+  gets the same attack twice.
 - Alerts have the same fields as model A's: `alert_id` = `model_b-<src_ip>-<dst_ip>-<minute>`,
   `timestamp` = start of the minute, `host` = the attacked computer, `count`, `true_label` (for scoring only).
 - Tested live on 100,000 Thursday flows: every flow answered once, none missed; alert counts add up
