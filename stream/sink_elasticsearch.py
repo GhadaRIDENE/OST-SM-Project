@@ -25,7 +25,8 @@ def document_id(message: dict) -> str:
 
 def main(topic: str = "network.features", index: str = "psiem-network-flows") -> None:
     setup_logging()
-    es = Elasticsearch(ES_URL)
+    # a busy Elasticsearch can take more than the default 10 s: wait longer and try again
+    es = Elasticsearch(ES_URL, request_timeout=60, retry_on_timeout=True, max_retries=3)
     es.info()  # check that Elasticsearch is running
     consumer = make_consumer([topic], f"ghada-sink-{topic}", enable_auto_commit=False)
     logger.info("Sink started: %s -> %s", topic, index)
