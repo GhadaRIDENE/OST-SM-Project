@@ -59,18 +59,23 @@ detect attacks made of many small connections (scans, DoS) that look normal one 
 
 ### Batch 2: training model B
 
+Reads the flows stored in Elasticsearch (`psiem-network-flows`), so the replay, Rihem's stage 1
+and the sink must have run first.
+
 | Command | What it does |
 |---|---|
-| `python -m batch.training --task binary --mode once --input data/monday.csv data/tuesday.csv data/wednesday.csv --output models/model_b_once.joblib` | the model stage 2 uses: trained on Monday-Wednesday, scored live on Thursday + Friday |
-| `python -m batch.training --task binary --mode evaluate --input data/monday.csv data/tuesday.csv data/wednesday.csv data/thursday.csv data/friday.csv --output models/model_b_binary.joblib` | attack or not: trains on the first 70% of each day and label, tests on the last 30% |
-| `python -m batch.training --task multiclass --mode evaluate --input (the 5 days) --output models/model_b_multiclass.joblib` | which attack: the same split, on attack flows only |
+| `python -m batch.training --task binary --mode once --until 2017-07-06 --output models/model_b_once.joblib` | the model stage 2 uses: trained on Monday-Wednesday (the flows before Thursday), scored live on Thursday + Friday |
+| `python -m batch.training --task binary --mode evaluate --output models/model_b_binary.joblib` | attack or not: trains on the first 70% of each day and label, tests on the last 30% |
+| `python -m batch.training --task multiclass --mode evaluate --output models/model_b_multiclass.joblib` | which attack: the same split, on attack flows only |
+| `python -m batch.retrain_hourly` | during the run: after each hour of data, trains again on all the stored flows and saves `models/hourly/until-<hour>.joblib` |
 
-- Agreed with Rihem: her cleaning (`clean_frame`), her 25 features and her `is_attack` labels,
+- Agreed with Rihem: the flows cleaned by her stage 1, her 25 features and her `is_attack` labels,
   plus the traffic of the flow's host in the previous 30 s window (`host_*` columns).
 - Model: `RandomForestClassifier(n_estimators=50, max_samples=0.2, min_samples_leaf=5)`, trained
   on every attack flow and at most 50,000 random normal flows per hour.
 - `--no-host-windows` trains on Rihem's 25 features only, to measure what the host windows add.
-- Results on all five days (test = last 30% of each day and label, 629,527 flows), about 1 minute per model:
+- Results on all five days, first measured from the CSVs (the same flows; test = last 30% of each
+  day and label, 629,527 flows), about 1 minute per model:
   - attack or not: 99.71% of attacks caught, 0.73% false alarms, F1 0.987. Weak only on very
     rare or slow attacks: DoS Slowhttptest 70%, Infiltration 10%, Heartbleed and SQL Injection
     (3 test flows each) missed.
