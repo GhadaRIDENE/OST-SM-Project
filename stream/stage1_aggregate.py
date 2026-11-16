@@ -8,7 +8,7 @@ import time
 import pandas as pd
 
 from common.kafka_io import make_consumer, make_producer, setup_logging, to_iso, utc_now_iso
-from common.windows import aggregate_host_windows
+from common.windows import aggregate_host_windows, utc_time
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class HostWindowAggregator:
         """Add one flow to its window."""
         flow = {key: value for key, value in message.items() if key != "features"}
         flow.update(message.get("features", {}))  # Rihem's features + the other fields, in one dict
-        flow_time = pd.to_datetime(flow.get("orig_timestamp"), errors="coerce", utc=True)
+        flow_time = utc_time(flow.get("orig_timestamp"))
         if pd.isna(flow_time):
             self.dropped_flows += 1  # no time: cannot place it in a window
             return
