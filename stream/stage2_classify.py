@@ -1,7 +1,8 @@
 """Stage 2 (Ghada): model B says for each flow if it is an attack.
 
 Reads network.features and network.host-windows, writes one prediction per flow to
-network.predictions-b and one alert per attacker -> victim pair per minute to alerts.raw.
+network.predictions-b and one alert per attacker -> victim pair per minute to alerts.raw
+(alerts from the "once" version only; the hourly version writes its predictions only).
 
     python -m stream.stage2_classify                                  # model trained once (Mon-Wed)
     $env:STAGE2_VARIANT="hourly"; python -m stream.stage2_classify    # model retrained every hour
@@ -28,6 +29,7 @@ OUTPUT_TOPIC = "network.predictions-b"
 ALERTS_TOPIC = "alerts.raw"
 VARIANT = os.getenv("STAGE2_VARIANT", "once")  # "once" (Mon-Wed) or "hourly" (retrained every hour)
 GROUP_ID = f"ghada-stage2-{VARIANT}"
+SEND_ALERTS = VARIANT == "once"  # only one version sends alerts, so Luka never gets the same attack twice
 ONCE_MODEL = Path("models/model_b_once.joblib")  # the hourly models are in models/hourly/
 WINDOW_SIZE = "30s"  # same as stage 1
 MAX_WAIT_SECONDS = 30  # a flow waits at most this long for its host window
@@ -205,7 +207,8 @@ def main() -> None:
         for flow, predicted, probability in zip(flows, result["model_b_prediction"], result["attack_probability"]):
             prediction = prediction_message(flow, int(predicted), float(probability))
             producer.send(OUTPUT_TOPIC, key=flow["src_ip"], value=prediction)
-            alerts.add(prediction)
+            if SEND_ALERTS:
+                alerts.add(prediction)
         producer.flush()
         logger.info("Classified %d flows, %d attacks", len(flows), int(result["model_b_prediction"].sum()))
 
