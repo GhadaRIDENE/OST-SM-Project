@@ -69,6 +69,11 @@ and the sink must have run first.
 | `python -m batch.training --task multiclass --mode evaluate --output models/model_b_multiclass.joblib` | which attack: the same split, on attack flows only |
 | `python -m batch.retrain_hourly` | during the run: after each hour of data, trains again on all the stored flows and saves `models/hourly/until-<hour>.joblib` |
 
+- Tested live (100,000 Tuesday + 60,000 Wednesday flows through the replay, Rihem's stage 1 and the
+  sink): the training read every stored flow from Elasticsearch (99.2% of FTP-Patator caught, no
+  false alarm); the hourly retraining saved one model per complete hour; stage 2 (`hourly`) used for
+  each flow only a model from before its hour. Wednesday shows why: DoS Slowloris was missed at
+  12:00 (never seen yet) and 53% caught at 13:00, once the 12:00 flows had been learned.
 - Agreed with Rihem: the flows cleaned by her stage 1, her 25 features and her `is_attack` labels,
   plus the traffic of the flow's host in the previous 30 s window (`host_*` columns).
 - Model: `RandomForestClassifier(n_estimators=50, max_samples=0.2, min_samples_leaf=5)`, trained
