@@ -9,6 +9,7 @@ import sys
 
 from elasticsearch import Elasticsearch
 from elasticsearch.helpers import bulk
+from kafka.errors import KafkaError
 
 from common.kafka_io import ES_URL, make_consumer, setup_logging
 
@@ -42,7 +43,10 @@ def main(topic: str = "network.features", index: str = "psiem-network-flows") ->
                 continue
             documents = [{"_index": index, "_id": document_id(m), "_source": m} for m in messages]
             written, errors = bulk(es, documents, raise_on_error=False)
-            consumer.commit()  # mark as read only once they are stored
+            try:
+                consumer.commit()  # mark as read only once they are stored
+            except KafkaError as error:  # a busy Kafka: these messages are read again later, same ids
+                logger.warning("Could not mark the messages as read: %s", error)
             logger.info("%d documents written, %d rejected", written, len(errors))
             for error in errors[:3]:
                 logger.warning("Rejected: %s", error)
