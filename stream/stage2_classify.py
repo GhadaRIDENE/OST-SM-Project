@@ -11,12 +11,13 @@ import os
 import time
 from collections import Counter
 from datetime import datetime, timezone
+from pathlib import Path
 
 import joblib
 import pandas as pd
 
 from common.kafka_io import make_consumer, make_producer, setup_logging
-from common.prediction import predict_flow_frame
+from common.prediction import HOURLY_FOLDER, hourly_model_path, predict_flow_frame
 from common.windows import HOST_COLUMNS, HOST_WINDOW_FEATURES, previous_window_end, utc_time
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ OUTPUT_TOPIC = "network.predictions-b"
 ALERTS_TOPIC = "alerts.raw"
 VARIANT = os.getenv("STAGE2_VARIANT", "once")  # "once" (Mon-Wed) or "hourly" (retrained every hour)
 GROUP_ID = f"ghada-stage2-{VARIANT}"
-MODEL_PATH = f"models/model_b_{VARIANT}.joblib"  # the hourly model is reloaded when a newer one is saved
+ONCE_MODEL = Path("models/model_b_once.joblib")  # the hourly models are in models/hourly/
 WINDOW_SIZE = "30s"  # same as stage 1
 MAX_WAIT_SECONDS = 30  # a flow waits at most this long for its host window
 ALERT_GRACE = pd.Timedelta("10s")  # wait 10 s after a minute ends, for flows that arrive late
@@ -42,19 +43,30 @@ def model_input(flow: dict, window: dict | None) -> dict:
     return row
 
 
-class ModelFile:
-    """The model saved by the training; loaded again whenever a newer file is saved."""
+class Models:
+    """once: the same model for every flow.
+    hourly: a flow gets the newest hourly model trained before its own hour started, never a
+    later one, so the model never learned from the flow it predicts (even if stage 2 is late)."""
 
-    def __init__(self, path: str = MODEL_PATH) -> None:
-        self.path = path
-        self.saved_at: float | None = None
+    def __init__(self, variant: str = VARIANT, folder: Path = HOURLY_FOLDER) -> None:
+        self.variant = variant
+        self.folder = folder
+        self.path: Path | None = None  # the model file loaded now
         self.model: dict | None = None
 
-    def latest(self) -> dict:
-        saved_at = os.path.getmtime(self.path)
-        if saved_at != self.saved_at:
-            self.model, self.saved_at = joblib.load(self.path), saved_at
-            logger.info("Loaded %s (trained until %s)", self.path, self.model.get("trained_until"))
+    def for_hour(self, hour: pd.Timestamp) -> dict | None:
+        """The model for the flows of this hour (None: no hourly model saved yet)."""
+        if self.variant == "once":
+            path = ONCE_MODEL
+        else:
+            newest_allowed = hourly_model_path(hour, self.folder).name
+            older = [p for p in self.folder.glob("until-*.joblib") if p.name <= newest_allowed]
+            path = max(older, default=None)
+        if path is None:
+            return None
+        if path != self.path:
+            self.model, self.path = joblib.load(path), path
+            logger.info("Loaded %s", path)
         return self.model
 
 
@@ -167,8 +179,9 @@ def alert_message(src_ip: str, dst_ip: str, minute: pd.Timestamp, group: dict) -
 
 def main() -> None:
     setup_logging()
-    model_file = ModelFile()
-    model_file.latest()  # fails now if the model file is missing
+    models = Models()
+    if VARIANT == "once":
+        models.for_hour(None)  # fails now if the model file is missing
     consumer = make_consumer([FEATURES_TOPIC, WINDOWS_TOPIC], GROUP_ID)
     producer = make_producer()
     windows = HostWindows()
@@ -177,10 +190,19 @@ def main() -> None:
     last_flow = time.monotonic()
 
     def classify(flows: list[dict]) -> None:
-        if not flows:
-            return
+        """Classify the flows hour by hour, each hour with its own model."""
+        hours = [utc_time(flow["orig_timestamp"]).floor("h") for flow in flows]
+        for hour in sorted(set(hours)):
+            hour_flows = [flow for flow, flow_hour in zip(flows, hours) if flow_hour == hour]
+            model = models.for_hour(hour)
+            if model is None:
+                logger.info("No hourly model before %s yet: %d flows not classified", hour, len(hour_flows))
+                continue
+            classify_with(model, hour_flows)
+
+    def classify_with(model: dict, flows: list[dict]) -> None:
         rows = pd.DataFrame([model_input(flow, windows.previous_window(flow)) for flow in flows])
-        result = predict_flow_frame(model_file.latest(), rows)  # raises if the model needs a missing column
+        result = predict_flow_frame(model, rows)  # raises if the model needs a missing column
         for flow, predicted, probability in zip(flows, result["model_b_prediction"], result["attack_probability"]):
             prediction = prediction_message(flow, int(predicted), float(probability))
             producer.send(OUTPUT_TOPIC, key=flow["src_ip"], value=prediction)

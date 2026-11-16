@@ -1,7 +1,15 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
 THRESHOLD = 0.5  # binary: a flow is an attack when its attack probability is at least this
+HOURLY_FOLDER = Path("models/hourly")
+
+
+def hourly_model_path(until: pd.Timestamp, folder: Path = HOURLY_FOLDER) -> Path:
+    """File of the hourly model trained on the flows before `until` (a full hour)."""
+    return folder / f"until-{until:%Y-%m-%dT%H}.joblib"
 
 
 def predict_flow_frame(model: dict, frame: pd.DataFrame) -> pd.DataFrame:

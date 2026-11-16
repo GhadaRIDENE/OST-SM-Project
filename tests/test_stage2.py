@@ -1,7 +1,5 @@
 import json
-import os
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -9,8 +7,9 @@ import joblib
 import pandas as pd
 
 from common.kafka_io import encode_value
+from common.prediction import hourly_model_path
 from common.windows import HOST_COLUMNS, HOST_WINDOW_FEATURES
-from stream.stage2_classify import AlertGroups, HostWindows, ModelFile, model_input, prediction_message
+from stream.stage2_classify import AlertGroups, HostWindows, Models, model_input, prediction_message
 from tests.test_stage1 import feature_flow
 
 
@@ -84,16 +83,19 @@ class Stage2Tests(unittest.TestCase):
         self.assertEqual(alerts.ready(), [])                            # the minute is not over
         self.assertEqual(len(alerts.ready(all_groups=True)), 1)
 
-    def test_a_newer_model_file_is_loaded_again(self) -> None:
+    def test_hourly_flow_gets_the_newest_model_from_before_its_hour(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "model.joblib"
-            joblib.dump({"trained_until": "hour 1"}, path)
-            model_file = ModelFile(str(path))
-            self.assertEqual(model_file.latest()["trained_until"], "hour 1")
+            for until in ["09", "10", "11"]:
+                joblib.dump({"trained_until": until},
+                            hourly_model_path(pd.Timestamp(f"2017-07-06 {until}:00", tz="UTC"), Path(folder)))
+            models = Models("hourly", Path(folder))
 
-            joblib.dump({"trained_until": "hour 2"}, path)
-            os.utime(path, (time.time() + 10, time.time() + 10))  # saved later
-            self.assertEqual(model_file.latest()["trained_until"], "hour 2")
+            def model_for(hour: str):
+                return models.for_hour(pd.Timestamp(f"2017-07-06 {hour}:00", tz="UTC"))
+
+            self.assertEqual(model_for("10")["trained_until"], "10")  # trained until 10:00, not 11:00
+            self.assertEqual(model_for("13")["trained_until"], "11")  # 12:00 not saved yet: the one before
+            self.assertIsNone(model_for("08"))                        # no model before 09:00
 
 
 

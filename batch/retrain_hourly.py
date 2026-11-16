@@ -1,8 +1,12 @@
 """Hourly retraining (Ghada): after each hour of dataset time, trains model B again on all the
-flows stored so far in Elasticsearch and saves models/model_b_hourly.joblib.
-Stage 2 with STAGE2_VARIANT=hourly loads each new model.   Run: python -m batch.retrain_hourly"""
+flows stored so far in Elasticsearch.
+
+Each model is saved in its own file, models/hourly/until-<hour>.joblib, so stage 2 can give
+each flow a model trained only on the flows before its hour.
+
+    python -m batch.retrain_hourly
+"""
 import logging
-import os
 import time
 
 import pandas as pd
@@ -11,11 +15,11 @@ from elasticsearch.helpers import scan
 
 from batch.training import fit_model, prepare_flows, save_model
 from common.kafka_io import ES_URL, setup_logging
+from common.prediction import HOURLY_FOLDER, hourly_model_path
 
 logger = logging.getLogger(__name__)
 
-INDEX = os.getenv("RETRAIN_INDEX", "psiem-network-flows")
-MODEL_PATH = os.getenv("RETRAIN_MODEL", "models/model_b_hourly.joblib")
+INDEX = "psiem-network-flows"
 LATENESS = pd.Timedelta("1min")  # an hour is complete once flows 1 min after its end are stored
 FIELDS = ["flow_key", "src_ip", "dst_ip", "dst_port", "orig_timestamp", "label", "is_attack",
           "features", "total_length_of_bwd_packet"]
@@ -55,7 +59,7 @@ def main() -> None:
     es.info()  # check that Elasticsearch is running
     flows = pd.DataFrame()  # every flow read so far
     trained_until = None
-    logger.info("Hourly retraining started: %s -> %s", INDEX, MODEL_PATH)
+    logger.info("Hourly retraining started: %s -> %s", INDEX, HOURLY_FOLDER)
     try:
         while True:
             newest = newest_flow_time(es)
@@ -72,12 +76,13 @@ def main() -> None:
                 continue
             try:
                 model = fit_model(prepare_flows(flows, "binary"), "binary")
-            except ValueError:  # e.g. Monday: no attack seen yet
+            except ValueError:  # example Monday: no attack seen yet
                 logger.info("Until %s: %d flows, not both classes yet", until, len(flows))
                 continue
             model["trained_until"] = str(until)
-            save_model(model, MODEL_PATH)
-            logger.info("Model trained on %d flows until %s, saved to %s", len(flows), until, MODEL_PATH)
+            path = hourly_model_path(until)
+            save_model(model, path)
+            logger.info("Model trained on %d flows until %s, saved to %s", len(flows), until, path)
     except KeyboardInterrupt:
         logger.info("Stopped (Ctrl+C).")
 
