@@ -90,6 +90,7 @@ Every detector (model A, model B, anomaly A, anomaly B) writes its alerts to **o
   |---|---|---|
   | `psiem-network-flows` | Ghada (sink) | Batch 2 of Rihem and Ghada |
   | `psiem-network-predictions` | stage 2 of Rihem and Ghada (`model`: `A` / `B`) | dashboards of Rihem and Ghada |
+  | `psiem-network-host-windows` | Ghada (sink of `network.host-windows`) | dashboard of Ghada |
   | `psiem-lanl-events` | Slim (sink) | Batch 1 of Hajer and Slim |
   | `psiem-host-anomaly-scores` | stage 2 of Hajer and Slim (`model`: `A` / `B`) | dashboards of Hajer and Slim |
   | `psiem-laptop-events` | Luka (sink) | Slim's device events table |
