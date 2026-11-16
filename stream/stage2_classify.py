@@ -51,8 +51,7 @@ class Models:
     def __init__(self, variant: str = VARIANT, folder: Path = HOURLY_FOLDER) -> None:
         self.variant = variant
         self.folder = folder
-        self.path: Path | None = None  # the model file loaded now
-        self.model: dict | None = None
+        self.loaded: dict[Path, dict] = {}  # model files already read (about 1 MB each)
 
     def for_hour(self, hour: pd.Timestamp) -> dict | None:
         """The model for the flows of this hour (None: no hourly model saved yet)."""
@@ -64,10 +63,10 @@ class Models:
             path = max(older, default=None)
         if path is None:
             return None
-        if path != self.path:
-            self.model, self.path = joblib.load(path), path
+        if path not in self.loaded:
+            self.loaded[path] = joblib.load(path)
             logger.info("Loaded %s", path)
-        return self.model
+        return self.loaded[path]
 
 
 class HostWindows:
