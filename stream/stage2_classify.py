@@ -30,7 +30,7 @@ GROUP_ID = f"ghada-stage2-{VARIANT}"
 MODEL_PATH = f"models/model_b_{VARIANT}.joblib"  # the hourly model is reloaded when a newer one is saved
 WINDOW_SIZE = "30s"  # same as stage 1
 MAX_WAIT_SECONDS = 30  # a flow waits at most this long for its host window
-ALERT_GRACE = pd.Timedelta("10s")  # a minute is over once a flow 10 s after its end is seen (as model A)
+ALERT_GRACE = pd.Timedelta("10s")  # wait 10 s after a minute ends, for flows that arrive late
 IDLE_SECONDS = 10  # no new flow for this long (the replay ended): send the alerts still open
 
 
@@ -113,9 +113,8 @@ def prediction_message(flow: dict, prediction: int, probability: float) -> dict:
 
 
 class AlertGroups:
-    """Attacks grouped by attacker (src_ip), victim (dst_ip) and minute of the live timestamp.
-    Time is read from the flows, not the clock (as in model A): when stage 2 catches up on a
-    backlog, the clock would close every minute at once and split its alerts."""
+    """One group per attacker, victim and minute.
+    The time comes from the flows, not from the computer clock, so a delay does not cut a minute in two."""
 
     def __init__(self) -> None:
         self.groups: dict[tuple[str, str, pd.Timestamp], dict] = {}
@@ -159,9 +158,9 @@ def alert_message(src_ip: str, dst_ip: str, minute: pd.Timestamp, group: dict) -
         "dst_ip": dst_ip,
         "dst_port": first["dst_port"],
         "flow_key": first["flow_key"],
-        "true_label": group["true_labels"].most_common(1)[0][0],  # for scoring only
-        "count": group["count"],  # attack flows from src_ip to dst_ip in this minute
-        "distinct_dst_ports": len(group["ports"]),  # many ports = looks like a port scan
+        "true_label": group["true_labels"].most_common(1)[0][0],  # the real attack type, only to check the model
+        "count": group["count"],  # number of attack flows in this group
+        "distinct_dst_ports": len(group["ports"]),  # number of different ports attacked
     }
 
 
