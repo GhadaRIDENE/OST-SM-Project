@@ -1,5 +1,9 @@
 """Sink (Ghada): copies the messages of a Kafka topic into Elasticsearch.
-Run: python -m stream.sink_elasticsearch"""
+
+    python -m stream.sink_elasticsearch                                                   # flows
+    python -m stream.sink_elasticsearch network.predictions-b psiem-network-predictions   # predictions
+    python -m stream.sink_elasticsearch network.host-windows psiem-network-host-windows   # host windows
+"""
 import logging
 import sys
 
@@ -12,8 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 def document_id(message: dict) -> str:
-    """The same message always gets the same id, so it is never stored twice."""
-    parts = [message.get("model"), message.get("variant"), message["flow_key"]]
+    """The same message always gets the same id, so it is never stored twice.
+    A flow or a prediction: its flow_key. A host window: its computer and start time."""
+    key = message.get("flow_key") or f"{message['host']}-{message['window_start']}"
+    parts = [message.get("model"), message.get("variant"), key]
     return "-".join(str(part) for part in parts if part)
 
 
