@@ -37,6 +37,40 @@ Datasets are not in git. Put them in `data/` (ignored by git).
 
 Branches, pull requests and folder rules: DEV_BRANCH_RULES.md
 
+## Pipeline 1: replay, model A and Batch 2 (Rihem)
+
+On CIC-IDS2017. The replay sends the flows to Kafka as if they were live, stage 1 prepares
+25 features per flow, and model A says for every flow if it is an attack, learning while the
+stream runs. Batch 2 names the attack type from the stored flows.
+
+| Part | Reads | Writes | Run |
+|---|---|---|---|
+| Replay | `data/*.csv` | `network.raw` | `python -m collectors.replay_cicids_kafka` (test: `--days tuesday --limit 5000`; speed: `--rate 500`, 0 = as fast as possible) |
+| Stage 1: features | `network.raw` | `network.features` (25 features, label, `flow_key`) | `python -m stream.stage1_features_stream` |
+| Stage 2: model A | `network.features` | `network.predictions-a` (one per flow), `alerts.raw` (one per attacker -> victim pair per minute) | `python -m stream.stage2_model_a_stream` (final run: `--fresh`) |
+| Batch 2: attack type | `psiem-network-flows` (attack flows only) | `models/batch2_attack_types.joblib` | `python -m batch.batch2_attack_types --mode evaluate` / `train` / `watch` |
+| Dashboard "Pipeline 1: model A" | `psiem-network-predictions` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/rihem_model_a.ndjson` |
+
+- Replay: one day at a time, flows in time order, key = `src_ip`. It checks that Kafka received
+  every flow and prints a warning if not ("do not use this run").
+- Stage 1: the rules of `notebooks/rihem_01` to `rihem_03` and `config/features.json`. Drops
+  protocol 0 flows; `is_attack` = 0 for `BENIGN` and "- Attempted". `timestamp` = when the flow
+  entered Kafka (live time), `orig_timestamp` = its time in the dataset.
+- Stage 2: model A = Adaptive Random Forest (River, Gomes et al. 2017), "test-then-train": each
+  flow is predicted first, then learned with its true label. The model and the Kafka position are
+  saved together, so a restart continues where it stopped. `--fresh` starts an empty model and
+  reads `network.features` from the start. Alerts follow Luka's `common/schema.py`, with
+  `label` = `"attack"`.
+- Batch 2: Extra Trees (Geurts et al. 2006), balanced, on the attack flows only, with the 25
+  features; the model comparison is in `notebooks/rihem_05_batch2_attack_types.ipynb`
+  (`--model forest` / `boosting` for the other two). `--source csv` reads the CSVs instead of
+  Elasticsearch. During the final run: `--mode watch --cores 2` retrains after each complete hour.
+- Results: Batch 2 names 97.7% of the test attack flows correctly (last 30% of each day and type).
+  Model A, first 49,956 Tuesday flows through Kafka from an empty model: 1,610 of 1,641
+  FTP-Patator flows caught, no false alarm, median latency 4.3 s.
+- Memory: on an 8 GB laptop, Kafka lost flows when Elasticsearch and Kibana ran during a replay.
+  During the replays, close Kibana and Kafka UI.
+
 ## Model B and the network sink (Ghada)
 
 On CIC-IDS2017. Stage 1 summarises how each computer behaves over time, so model B can
