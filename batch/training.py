@@ -1,42 +1,61 @@
-"""Batch 2 (Ghada): trains model B on the CSVs, cleaned with Rihem's code, plus the host windows.
---mode once: trains on all the given days (Monday-Wednesday) for stage 2.
---mode evaluate: trains on 70% of each day and tests on the rest.   Commands: see README.md"""
+"""Batch 2 (Ghada): trains model B on the flows stored in Elasticsearch (psiem-network-flows).
+
+The flows are the network.features messages, already cleaned by Rihem's stage 1 and stored by
+the sink, plus the traffic of each flow's computer in the previous 30 s (host windows).
+--mode once: trains on the flows before --until (e.g. Monday-Wednesday) for stage 2.
+--mode evaluate: trains on 70% of each day and label and tests on the rest.   Commands: see README.md
+"""
 import argparse
 import os
-from collections.abc import Sequence
 from pathlib import Path
 
 import joblib
 import pandas as pd
+from elasticsearch import Elasticsearch
+from elasticsearch.helpers import scan
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report
 
 from batch.evaluate import recall_per_attack, scores
+from common.kafka_io import ES_URL
 from common.prediction import predict_flow_frame
 from common.windows import HOST_COLUMNS, add_previous_host_windows
-from stream.stage1_features import EXTRA, IDENTITY, clean_frame, load_config, snake
+from stream.stage1_features import load_config
 
+INDEX = "psiem-network-flows"
+FIELDS = ["flow_key", "src_ip", "dst_ip", "dst_port", "orig_timestamp", "label", "is_attack",
+          "features", "total_length_of_bwd_packet"]  # only what the training uses
+BLOCK_SIZE = 100_000  # documents turned into a table at a time, to save memory
 NORMAL_FLOWS_PER_HOUR = 50_000  # all attack flows are kept
 TRAIN_SHARE = 0.7
 SEED = 0
 
 
-def used_columns() -> set[str]:
-    """The CSV columns the training needs (about 40 of 91), so all five days fit in memory."""
-    config = load_config()
-    features = [snake(column) for column in config["source_columns"]]
-    return set(features + config["cleaning"]["negative_to_zero"] + IDENTITY + EXTRA + ["label"])
+def flows_from_documents(documents: list[dict]) -> pd.DataFrame:
+    """One row per flow, with the features as columns."""
+    rows = [{**{k: v for k, v in d.items() if k != "features"}, **d["features"]} for d in documents]
+    flows = pd.DataFrame(rows)
+    flows["orig_timestamp"] = pd.to_datetime(flows["orig_timestamp"], utc=True)
+    return flows
 
 
-def load_flows(paths: Sequence[str | Path]) -> pd.DataFrame:
-    """Read and clean the CSVs, sorted by time."""
-    used = used_columns()
-    frames = [clean_frame(pd.read_csv(path, usecols=lambda column: snake(column) in used,
-                                      dtype={"Timestamp": str}, low_memory=False))
-              for path in paths]
-    flows = pd.concat(frames, ignore_index=True)
-    flows["orig_timestamp"] = pd.to_datetime(flows["timestamp"], utc=True)  # time in the dataset
-    return flows.sort_values("orig_timestamp", kind="stable", ignore_index=True)
+def read_flows(es: Elasticsearch, start: pd.Timestamp | None = None,
+               end: pd.Timestamp | None = None) -> pd.DataFrame:
+    """The stored flows with start <= orig_timestamp < end (None = no limit), sorted by time."""
+    time_range = ({"gte": start.isoformat()} if start is not None else {}) | \
+                 ({"lt": end.isoformat()} if end is not None else {})
+    query = {"query": {"range": {"orig_timestamp": time_range}}} if time_range else None
+    blocks, documents = [], []
+    for hit in scan(es, index=INDEX, query=query, _source=FIELDS, size=5000):
+        documents.append(hit["_source"])
+        if len(documents) == BLOCK_SIZE:
+            blocks.append(flows_from_documents(documents))
+            documents = []
+    if documents:
+        blocks.append(flows_from_documents(documents))
+    if not blocks:
+        return pd.DataFrame()
+    return pd.concat(blocks, ignore_index=True).sort_values("orig_timestamp", kind="stable", ignore_index=True)
 
 
 def sample_normal_flows(flows: pd.DataFrame, per_hour: int = NORMAL_FLOWS_PER_HOUR) -> pd.DataFrame:
@@ -102,15 +121,10 @@ def save_model(model: dict, path: str | Path) -> None:
     os.replace(f"{destination}.tmp", destination)  # so stage 2 never reads a half-saved file
 
 
-def train_model(
-    input_paths: Sequence[str | Path],
-    output_path: str | Path,
-    task: str,
-    mode: str = "evaluate",
-    host_windows: bool = True,
-) -> str:
+def train_model(flows: pd.DataFrame, output_path: str | Path, task: str,
+                mode: str = "evaluate", host_windows: bool = True) -> str:
     """Train, save, and return the test scores (none in "once" mode)."""
-    flows = prepare_flows(load_flows(input_paths), task, host_windows)
+    flows = prepare_flows(flows, task, host_windows)
     is_train = pd.Series(True, index=flows.index) if mode == "once" else split_per_day_and_label(flows)
     model = fit_model(flows[is_train], task, host_windows)
     save_model(model, output_path)
@@ -120,18 +134,26 @@ def train_model(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train model B on CIC-IDS2017 flows.")
-    parser.add_argument("--input", nargs="+", required=True, help="Daily CIC-IDS2017 CSV files.")
+    parser = argparse.ArgumentParser(description="Train model B on the flows stored in Elasticsearch.")
     parser.add_argument("--output", required=True, help="Where to save the trained model.")
     parser.add_argument("--task", choices=("binary", "multiclass"), required=True,
                         help="binary: attack or not; multiclass: which attack.")
     parser.add_argument("--mode", choices=("once", "evaluate"), default="evaluate",
                         help="once: train on everything; evaluate: train 70%%, test 30%%.")
+    parser.add_argument("--until", help="Use only the flows before this time, e.g. 2017-07-06 (Thursday).")
     parser.add_argument("--no-host-windows", action="store_true",
                         help="Use only Rihem's 25 features.")
     args = parser.parse_args()
 
-    report = train_model(args.input, args.output, args.task, args.mode, not args.no_host_windows)
+    es = Elasticsearch(ES_URL)
+    es.info()  # check that Elasticsearch is running
+    until = pd.Timestamp(args.until, tz="UTC") if args.until else None
+    flows = read_flows(es, end=until)
+    if flows.empty:
+        raise SystemExit(f"No flows in {INDEX}: run the replay, Rihem's stage 1 and the sink first.")
+    print(f"Read {len(flows):,} flows from {INDEX}, {flows['orig_timestamp'].min()} to {flows['orig_timestamp'].max()}")
+
+    report = train_model(flows, args.output, args.task, args.mode, not args.no_host_windows)
     print(f"Mode: {args.mode}, host windows: {not args.no_host_windows}")
     print(report)
     print(f"Saved model to {args.output}")

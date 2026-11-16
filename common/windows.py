@@ -1,8 +1,8 @@
 """Host windows (Ghada): the traffic of each source host in fixed windows of dataset time.
 
 Shared by stream stage 1 (live), stage 2 and batch training, so all use the same
-numbers. Input flows use Rihem's snake_case names (network.features, or her
-clean_frame on the CSVs): src_ip, dst_ip, dst_port, orig_timestamp and
+numbers. Input flows use Rihem's snake_case names (network.features, live or as stored
+in Elasticsearch): src_ip, dst_ip, dst_port, orig_timestamp and
 flow_duration, syn_flag_count, rst_flag_count, total_fwd_packet, total_bwd_packets,
 total_length_of_fwd_packet, total_length_of_bwd_packet.
 """

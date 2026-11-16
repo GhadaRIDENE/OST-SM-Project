@@ -4,10 +4,9 @@ import unittest
 from pathlib import Path
 
 import joblib
-import numpy as np
 import pandas as pd
 
-from batch.training import load_flows, sample_normal_flows, split_per_day_and_label, train_model
+from batch.training import flows_from_documents, sample_normal_flows, split_per_day_and_label, train_model
 from common.prediction import predict_flow_frame
 from common.windows import HOST_COLUMNS, add_previous_host_windows, aggregate_host_windows
 from stream.stage1_features import load_config
@@ -15,30 +14,27 @@ from stream.stage1_features import load_config
 FEATURES = load_config()["features"]  # Rihem's 25 features
 
 
-def csv_rows(labels: list[str], rows_per_day: int = 20) -> pd.DataFrame:
-    """Raw CIC-IDS2017 rows (CSV column names) over 5 days, as the daily CSVs have them."""
-    source_columns = [c for c in load_config()["source_columns"] if c != "is_well_known_port"]
-    rows = []
+def stored_documents(labels: list[str], flows_per_day: int = 20) -> list[dict]:
+    """Flows over 5 days as the sink stores them in Elasticsearch (network.features messages)."""
+    documents = []
     for day in range(5):
-        for number in range(rows_per_day):
+        for number in range(flows_per_day):
             label = labels[number % len(labels)]
             attack = label != "BENIGN" and not label.endswith(" - Attempted")
-            row = {column: float(number % 7) for column in source_columns}
-            row.update({
-                "id": number,
-                "Src IP": "10.0.0.66" if attack else "192.168.10.5",
-                "Src Port": 50000 + number,
-                "Dst IP": f"192.168.10.{number % 5}",
-                "Dst Port": 80 if attack else 443,
-                "Protocol": 6,
-                "Timestamp": f"2017-07-{3 + day:02d} 10:00:{number * 2:02d}",
-                "SYN Flag Count": 1.0 if attack else 0.0,
-                "Total Length of Bwd Packet": 50.0,
-                "Bwd Header Length": 20.0,
-                "Label": label,
+            features = {name: float(number % 7) for name in FEATURES}
+            features["syn_flag_count"] = 1.0 if attack else 0.0
+            documents.append({
+                "flow_key": f"day{day}-{number}",
+                "src_ip": "10.0.0.66" if attack else "192.168.10.5",
+                "dst_ip": f"192.168.10.{number % 5}",
+                "dst_port": 80 if attack else 443,
+                "orig_timestamp": f"2017-07-{3 + day:02d}T10:00:{number * 2:02d}",
+                "label": label,
+                "is_attack": int(attack),
+                "features": features,
+                "total_length_of_bwd_packet": 50.0,
             })
-            rows.append(row)
-    return pd.DataFrame(rows)
+    return documents
 
 
 class SplitTests(unittest.TestCase):
@@ -118,32 +114,21 @@ class HostWindowTests(unittest.TestCase):
 class TrainingTests(unittest.TestCase):
     def train(self, labels: list[str], task: str, mode: str = "evaluate",
               host_windows: bool = True) -> tuple[str, dict, pd.DataFrame]:
+        flows = flows_from_documents(stored_documents(labels))
         with tempfile.TemporaryDirectory() as folder:
-            frame = csv_rows(labels)
-            first, second = Path(folder) / "first.csv", Path(folder) / "second.csv"
-            frame[frame["Timestamp"] < "2017-07-06"].to_csv(first, index=False)
-            frame[frame["Timestamp"] >= "2017-07-06"].to_csv(second, index=False)
             model_path = Path(folder) / "model.joblib"
-
-            report = train_model([first, second], model_path, task, mode, host_windows)
+            report = train_model(flows, model_path, task, mode, host_windows)
             model = joblib.load(model_path)
-            flows = load_flows([first, second])
         return report, model, flows
 
-    def test_load_flows_uses_rihem_cleaning(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            frame = csv_rows(["BENIGN", "DoS"])
-            frame.loc[0, "Protocol"] = 0               # broken flow: dropped
-            frame.loc[1, "Flow Bytes/s"] = np.inf       # Infinity -> 0
-            path = Path(folder) / "day.csv"
-            frame.to_csv(path, index=False)
+    def test_stored_flows_get_the_features_as_columns(self) -> None:
+        flows = flows_from_documents(stored_documents(["BENIGN", "DoS"]))
 
-            flows = load_flows([path])
-
-        self.assertEqual(len(flows), len(frame) - 1)
-        self.assertEqual(flows.loc[0, "flow_bytes_s"], 0)
-        self.assertIn("orig_timestamp", flows.columns)
-        self.assertEqual(sorted(flows["is_attack"].unique()), [0, 1])
+        self.assertEqual(len(flows), 100)
+        self.assertNotIn("features", flows.columns)
+        self.assertTrue(set(FEATURES) <= set(flows.columns))
+        self.assertEqual(flows.loc[0, "total_length_of_bwd_packet"], 50.0)
+        self.assertEqual(str(flows["orig_timestamp"].dt.tz), "UTC")
 
     def test_binary_model_uses_rihem_features_plus_host_windows(self) -> None:
         report, model, flows = self.train(["BENIGN", "DoS"], "binary")
