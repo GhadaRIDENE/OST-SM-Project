@@ -121,14 +121,23 @@ Stop it with Ctrl+C.
 - Adding one line to the TERMS list creates a new statistic. Running the job again saves the new rows.
 - Lesson: check the data with a plain search first if a new statistic doesn't appear.
 
-## Cluster features (Day 23)
+## Cluster features 
 - Turned alerts into numbers: score, base points, hour (sine and cosine), public or private addresses, one column per attack family, and one column per detector.
 - The hour uses sine and cosine so 23:00 and 00:00 are close together, like on a clock.
 - One-hot encoding turns a category into 0/1 columns, so categories are compared without ranking them.
 - Lesson: the table has 18 columns, and clustering needs over 1000 alerts to be meaningful.
 
-## KMeans clustering (Day 24)
+## KMeans clustering
 - KMeans places k centers, assigns each alert to the nearest one, moves each center to the middle of its alerts, and repeats.
 - The silhouette score (from -1 to 1) measures how clean the groups are. We try k = 2 to 8 and keep the best.
 - Each cluster gets a readable name from its most common attack family, detector, and average score.
 - Lesson: with fake data, the silhouette is low and the clusters mostly separate attack families. Real alerts should show more useful patterns.
+
+## Kibana statistics dashboard
+- Built six charts from psiem-daily-stats and psiem-alerts: total alerts, alerts per day by severity, alerts by attack family, top hosts, incidents per day by severity, and alerts by hour of day.
+- The dashboard is called PSIEM - Daily Statistics, with the time range stored (Last 7 days).
+- The attack family chart is a pie, not a donut: this Kibana version didn't offer a donut option.
+- The top hosts chart is vertical, not horizontal: the horizontal option wasn't in this version either.
+- Lesson: an empty chart usually means the time range is too short, or a filter in the search bar hides everything. Check those first.
+- Lesson: a field that doesn't exist in the index (like count in psiem-alerts) gives "No results found". Use Count of records instead.
+- Lesson: the statistics job creates rows per severity level that exists, so the incident chart only shows critical while all incidents are critical.
