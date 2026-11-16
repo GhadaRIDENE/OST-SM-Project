@@ -113,8 +113,9 @@ def prediction_message(flow: dict, prediction: int, probability: float) -> dict:
 
 
 class AlertGroups:
-    """One group per attacker, victim and minute.
-    The time comes from the flows, not from the computer clock, so a delay does not cut a minute in two."""
+    """Attacks grouped by attacker (src_ip), victim (dst_ip) and minute of the live timestamp.
+    Time is read from the flows, not the clock (as in model A): when stage 2 catches up on a
+    backlog, the clock would close every minute at once and split its alerts."""
 
     def __init__(self) -> None:
         self.groups: dict[tuple[str, str, pd.Timestamp], dict] = {}
