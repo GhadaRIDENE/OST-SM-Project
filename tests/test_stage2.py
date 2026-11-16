@@ -1,3 +1,4 @@
+"""Tests of stage 2, model B on the live flows (Ghada)."""
 import json
 import tempfile
 import unittest

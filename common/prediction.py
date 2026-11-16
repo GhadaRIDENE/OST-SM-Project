@@ -1,3 +1,4 @@
+"""Model B predictions (Ghada): the answer of model B for each flow, and where the hourly models are saved."""
 from pathlib import Path
 
 import numpy as np

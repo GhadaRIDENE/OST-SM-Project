@@ -1,3 +1,4 @@
+"""Tests of Batch 2, the training of model B (Ghada)."""
 import tempfile
 import unittest
 from pathlib import Path

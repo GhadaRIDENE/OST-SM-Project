@@ -1,3 +1,4 @@
+"""Tests of the hourly retraining (Ghada)."""
 import unittest
 
 import pandas as pd

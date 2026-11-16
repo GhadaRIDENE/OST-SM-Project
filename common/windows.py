@@ -1,4 +1,4 @@
-"""Host windows: the traffic of each source host in fixed windows of dataset time.
+"""Host windows (Ghada): the traffic of each source host in fixed windows of dataset time.
 
 Shared by stream stage 1 (live), stage 2 and batch training, so all use the same
 numbers. Input flows use Rihem's snake_case names (network.features, or her

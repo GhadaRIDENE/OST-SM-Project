@@ -1,3 +1,4 @@
+"""Tests of the evaluation of models A and B (Ghada)."""
 import unittest
 
 import pandas as pd

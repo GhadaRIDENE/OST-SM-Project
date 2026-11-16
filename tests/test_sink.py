@@ -1,3 +1,4 @@
+"""Tests of the Elasticsearch sink (Ghada)."""
 import unittest
 
 from stream.sink_elasticsearch import document_id

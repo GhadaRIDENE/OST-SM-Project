@@ -1,3 +1,4 @@
+"""Tests of stage 1, host windows (Ghada)."""
 import json
 import unittest
 
