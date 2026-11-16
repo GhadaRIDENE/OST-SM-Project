@@ -6,7 +6,8 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
-from batch.training import flows_from_documents, sample_normal_flows, split_per_day_and_label, train_model
+from batch.training import (flows_from_documents, flows_query, sample_normal_flows, split_per_day_and_label,
+                            train_model)
 from common.prediction import predict_flow_frame
 from common.windows import HOST_COLUMNS, add_previous_host_windows, aggregate_host_windows
 from stream.stage1_features import load_config
@@ -120,6 +121,14 @@ class TrainingTests(unittest.TestCase):
             report = train_model(flows, model_path, task, mode, host_windows)
             model = joblib.load(model_path)
         return report, model, flows
+
+    def test_query_can_keep_only_the_attack_flows(self) -> None:
+        end = pd.Timestamp("2017-07-06", tz="UTC")
+        self.assertEqual(flows_query(end=end, attacks_only=True)["query"]["bool"]["filter"], [
+            {"range": {"orig_timestamp": {"lt": "2017-07-06T00:00:00+00:00"}}},
+            {"term": {"is_attack": 1}},
+        ])
+        self.assertEqual(flows_query()["query"]["bool"]["filter"], [])  # every stored flow
 
     def test_stored_flows_get_the_features_as_columns(self) -> None:
         flows = flows_from_documents(stored_documents(["BENIGN", "DoS"]))

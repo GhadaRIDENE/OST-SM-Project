@@ -39,12 +39,20 @@ def flows_from_documents(documents: list[dict]) -> pd.DataFrame:
     return flows
 
 
-def read_flows(es: Elasticsearch, start: pd.Timestamp | None = None,
-               end: pd.Timestamp | None = None) -> pd.DataFrame:
-    """The stored flows with start <= orig_timestamp < end (None = no limit), sorted by time."""
+def flows_query(start: pd.Timestamp | None = None, end: pd.Timestamp | None = None,
+                attacks_only: bool = False) -> dict:
+    """The Elasticsearch query: start <= orig_timestamp < end (None = no limit), only attacks if asked."""
     time_range = ({"gte": start.isoformat()} if start is not None else {}) | \
                  ({"lt": end.isoformat()} if end is not None else {})
-    query = {"query": {"range": {"orig_timestamp": time_range}}} if time_range else None
+    filters = ([{"range": {"orig_timestamp": time_range}}] if time_range else []) + \
+              ([{"term": {"is_attack": 1}}] if attacks_only else [])
+    return {"query": {"bool": {"filter": filters}}}
+
+
+def read_flows(es: Elasticsearch, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None,
+               attacks_only: bool = False) -> pd.DataFrame:
+    """The stored flows between start and end (only the attacks if asked), sorted by time."""
+    query = flows_query(start, end, attacks_only)
     blocks, documents = [], []
     for hit in scan(es, index=INDEX, query=query, _source=FIELDS, size=5000):
         documents.append(hit["_source"])
