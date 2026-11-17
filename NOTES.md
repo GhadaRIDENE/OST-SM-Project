@@ -167,3 +167,7 @@ Stop it with Ctrl+C.
 - Lesson: when I added the services in the middle of the Kafka block, Kafka lost its healthcheck. Docker then read the healthcheck as belonging to another service. New services go after the last existing service, never inside one.
 - Lesson: the early "Connection refused" lines in the logs were from before Kafka was ready. They stopped once Kafka was healthy.
 - Lesson: the Dockerfile must not copy tools/, because tools/ stays on my computer. Otherwise the build fails for anyone who clones from GitHub.
+
+## Label decision (agreed with Rihem)
+- Final run keeps label = "attack". Batch 2 only learns attack flows, so it names an attack type even for false alarms, which would raise their family weight from 5 to 10–30 and could push them from medium to high.
+- If we switch later, attack types go only on alerts we're confident about; the rest keep "attack".
