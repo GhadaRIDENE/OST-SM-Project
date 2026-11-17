@@ -151,3 +151,19 @@ Stop it with Ctrl+C.
 - Lesson: when every panel says "No results found", check the time range and the search bar first, then check that the data is still in Elasticsearch with GET _cat/indices/psiem-*?v.
 - Limit: the Graph app needs a licence, so the network graph was skipped. The heat map covers the same question.
 
+## Backup and polish
+- Exported both Kibana dashboards to kibana/psiem-dashboards.ndjson, so they can be restored if the Elasticsearch volume is lost.
+- Tested the backup by importing the file again. The dashboards came back.
+- Took screenshots into docs/screenshots: both dashboards, Kafka UI, a critical incident, Discover, and the health check output.
+- Wrote README.md in my own words, with the architecture, the start commands, the data contract, the rules and the known limits.
+- Lesson: a Kibana dashboard lives inside Elasticsearch, so an export is the only backup that survives a rebuild.
+- Lesson: git add . would have staged tools/ and data/. Adding files by name keeps the commit clean.
+
+## Docker packaging
+- An image is the recipe, and a container is the running result.
+- The environment variables told the same code where Kafka and Elasticsearch are inside Docker: kafka:19092 and http://elasticsearch:9200. Inside a container, localhost means the container itself, not my laptop.
+- docker compose logs is how I read a program that has no window.
+- Four services run as containers: stage1, stage2, raw-sink and batch3. They share one block at the top of docker-compose.yml, so the settings are written once.
+- Lesson: when I added the services in the middle of the Kafka block, Kafka lost its healthcheck. Docker then read the healthcheck as belonging to another service. New services go after the last existing service, never inside one.
+- Lesson: the early "Connection refused" lines in the logs were from before Kafka was ready. They stopped once Kafka was healthy.
+- Lesson: the Dockerfile must not copy tools/, because tools/ stays on my computer. Otherwise the build fails for anyone who clones from GitHub.
