@@ -171,3 +171,15 @@ Stop it with Ctrl+C.
 ## Label decision (agreed with Rihem)
 - Final run keeps label = "attack". Batch 2 only learns attack flows, so it names an attack type even for false alarms, which would raise their family weight from 5 to 10–30 and could push them from medium to high.
 - If we switch later, attack types go only on alerts we're confident about; the rest keep "attack".
+
+## Kubernetes, infrastructure 
+- Kubernetes is a manager for programs. I write a plan in files (the k8s folder), and it keeps the plan true: if a program stops or is deleted, it starts a new one.
+- Docker Desktop runs a one-node Kubernetes on my laptop. Its command-line tool is kubectl.
+- Kafka, Elasticsearch, Kibana and Kafka UI run as pods. Each file in k8s/ is one part of the plan: namespace, Kafka, Elasticsearch, Kibana and Kafka UI.
+- Kafka is a Deployment with a Service for inside programs (kafka:19092) and a LoadBalancer for my laptop (localhost:9092). Elasticsearch is a StatefulSet with a 5 GB disk, so its data survives restarts.
+- My Python code did not change. The same addresses work: localhost:9092, localhost:9200, localhost:5601 and localhost:8080.
+- Lesson: after the move, the health check showed all topics and indices OK. The indices were empty, which is expected for a fresh start.
+- Lesson: when I deleted the Kibana pod, Kubernetes started a new one within seconds, because the plan says "one Kibana, always". Docker Compose would have left the deleted container stopped.
+- Lesson: copying the topic loop into PowerShell mangled the quotes, so the topic name became "--partitions". Creating each topic with its own command avoided the problem.
+- Limit: Kafka keeps no data on a disk in this setup, so restarting its pod clears the topics. Elasticsearch keeps its data.
+- Limit: this Kubernetes runs only on my laptop. Teammates cannot reach it, so the team's shared setup is still the Docker Compose file.
