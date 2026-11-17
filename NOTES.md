@@ -141,3 +141,13 @@ Stop it with Ctrl+C.
 - Lesson: an empty chart usually means the time range is too short, or a filter in the search bar hides everything. Check those first.
 - Lesson: a field that doesn't exist in the index (like count in psiem-alerts) gives "No results found". Use Count of records instead.
 - Lesson: the statistics job creates rows per severity level that exists, so the incident chart only shows critical while all incidents are critical.
+
+## Correlation and patterns dashboard
+- Built a second dashboard, PSIEM - Correlation and Patterns, with six charts: a heat map of hosts against attack families, a heat map of detectors against attack families, incidents over time, the top incidents table, alert clusters, and cluster content by label.
+- The heat map shows where alerts meet: a dark cell means many alerts link that host or detector to that attack family.
+- The victim laptop has the darkest cells, and two anomaly detectors light up the same anomaly row, so their evidence agrees.
+- The "Top incidents" table is sorted by severity points, so the most serious incidents come first.
+- Lesson: a time range of "Last 24 hours" moves with the date. Charts go empty the next day, so use "Last 7 days" for a dashboard that should stay readable.
+- Lesson: when every panel says "No results found", check the time range and the search bar first, then check that the data is still in Elasticsearch with GET _cat/indices/psiem-*?v.
+- Limit: the Graph app needs a licence, so the network graph was skipped. The heat map covers the same question.
+
