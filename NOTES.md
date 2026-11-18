@@ -7,8 +7,8 @@
 
 ## Kafka
 - Kafka is like a conveyor belt. Programs put messages on it and other programs take them off.
-- Started Kafka with docker compose. Kafka UI lets me look at it in the browser (localhost:8085).
-- Made 4 topics: raw-logs, alerts-raw, alerts-enriched, incidents.
+- Started Kafka with docker compose. Kafka UI lets me look at it in the browser (localhost:8080).
+- At first I made 4 topics with my own names (raw-logs, alerts-raw, alerts-enriched, incidents). Later I renamed them to the team names from infra/kafka/topics.txt: beats.raw, alerts.raw, alerts.enriched, alerts.incidents.
 - Sent "hello kafka" by hand and read it back. It worked.
 - Lesson: Kafka messages can't be deleted one by one. Deleting the whole topic clears them.
 
@@ -22,7 +22,7 @@
 - Made a virtual environment (.venv) so this project's libraries stay separate.
 - Wrote small helper files in common/ that talk to Kafka and Elasticsearch, so later programs can reuse them.
 - Ran two test programs. Both worked.
-- Lesson: always run python commands from the project root, using "python -m tools.name".
+- Lesson: always run python commands from the project root, using "python -m tools.name" (or "python -m common.name" for the shared helpers).
 
 ## Alert format and fake alerts
 - Wrote the rules for what a valid alert looks like (schema.py).
@@ -41,14 +41,15 @@
 - Important event numbers: 4624 = good login, 4625 = failed login, 4672 = special rights, 4688 = new program, 7045 = new service.
 - Lesson: logs contain my name and laptop name, so never push them to GitHub.
 
-## How to start Winlogbeat 
+## How to start Winlogbeat
 1. Open PowerShell as administrator.
 2. cd C:/winlogbeat
 3. .\winlogbeat.exe -e -c winlogbeat.yml
 Stop it with Ctrl+C.
+- Lesson: without administrator rights, Winlogbeat cannot read the Security log, and it sends nothing.
 
 ## Beats to Kafka
-- Winlogbeat now sends laptop events to Kafka (raw-logs), not to the screen.
+- Winlogbeat sends laptop events to Kafka (topic beats.raw), not to the screen.
 - Checked the messages with my peek tool: they have my laptop name and dataset "live".
 - Lesson: a Beat only carries data. It doesn't decide anything.
 
@@ -66,7 +67,7 @@ Stop it with Ctrl+C.
 
 ## Health check and raw sink
 - Health check: one command that shows whether topics and indices exist and how many documents they hold.
-- The sink reads raw-logs and saves every event to Elasticsearch (psiem-raw-logs).
+- The sink reads beats.raw and saves every event to Elasticsearch (psiem-raw-logs).
 - Kibana Discover shows the saved events. Searching true_label:RedTeam finds the LANL attacks.
 - Lesson: Kafka is for moving data, Elasticsearch is for keeping and searching it.
 
@@ -77,7 +78,7 @@ Stop it with Ctrl+C.
 - Lesson: a high minimum score misses real attacks, and a low one lets noise through.
 
 ## Stage 1 running end to end
-- Stage 1 reads alerts-raw, filters, enriches, then writes to alerts-enriched (Kafka) and psiem-alerts (Elasticsearch).
+- Stage 1 reads alerts.raw, filters, enriches, then writes to alerts.enriched (Kafka) and psiem-alerts (Elasticsearch).
 - Enrichment makes a copy of the alert, so the original is never changed.
 - Kafka remembers each group's position, so after a restart stage 1 continues where it stopped and doesn't process old alerts again.
 - Lesson: a new group name starts from the beginning, so it would process everything again.
@@ -96,7 +97,7 @@ Stop it with Ctrl+C.
 
 ## Severity and incidents (Stage 2, part 2)
 - Severity is 0 to 100 from four parts: the worst alert, the number of alerts, how many detectors agree, and how many attack families appear.
-- Stage 2 saves incidents to Kafka (incidents) and Elasticsearch (psiem-incidents). Saving the same incident again replaces it.
+- Stage 2 saves incidents to Kafka (alerts.incidents) and Elasticsearch (psiem-incidents). Saving the same incident again replaces it.
 - Lesson: a short gap is good for testing, but in real use it can split one attack into pieces.
 
 ## Attack scenario test
@@ -121,7 +122,7 @@ Stop it with Ctrl+C.
 - Adding one line to the TERMS list creates a new statistic. Running the job again saves the new rows.
 - Lesson: check the data with a plain search first if a new statistic doesn't appear.
 
-## Cluster features 
+## Cluster features
 - Turned alerts into numbers: score, base points, hour (sine and cosine), public or private addresses, one column per attack family, and one column per detector.
 - The hour uses sine and cosine so 23:00 and 00:00 are close together, like on a clock.
 - One-hot encoding turns a category into 0/1 columns, so categories are compared without ranking them.
@@ -172,7 +173,7 @@ Stop it with Ctrl+C.
 - Final run keeps label = "attack". Batch 2 only learns attack flows, so it names an attack type even for false alarms, which would raise their family weight from 5 to 10–30 and could push them from medium to high.
 - If we switch later, attack types go only on alerts we're confident about; the rest keep "attack".
 
-## Kubernetes, infrastructure 
+## Kubernetes, infrastructure
 - Kubernetes is a manager for programs. I write a plan in files (the k8s folder), and it keeps the plan true: if a program stops or is deleted, it starts a new one.
 - Docker Desktop runs a one-node Kubernetes on my laptop. Its command-line tool is kubectl.
 - Kafka, Elasticsearch, Kibana and Kafka UI run as pods. Each file in k8s/ is one part of the plan: namespace, Kafka, Elasticsearch, Kibana and Kafka UI.
@@ -197,8 +198,29 @@ Stop it with Ctrl+C.
 
 ## Start-up order (Kubernetes version)
 1. Docker Desktop running, Kubernetes green.
-2. kubectl apply -f k8s/ for the namespace, infrastructure and programs.
-3. Create the Kafka topics.
-4. python -m tools.create_indices.
-5. Import the dashboards in Kibana.
-6. Beats and replays on my laptop.
+2. Run `python k8s\k8s_up.py`. It applies the namespace, infrastructure and programs, waits until they are ready, creates the topics and the indices, and starts my programs.
+3. Import the dashboards in Kibana (kibana\psiem-dashboards.ndjson).
+4. Beats and replays on my laptop.
+- Manual alternative, if the script fails: kubectl apply -f k8s/ in order, create the four topics one command each, then `python -m common.create_indices`.
+
+## Integration test results
+
+Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It printed `Done.` Time taken: ___ minutes.
+
+| # | Check | Result | What I fixed or found |
+|---|-------|--------|------------------------|
+| 1 | Infrastructure: all pods running | Pass: 7 pods `1/1 Running` | Earlier, the Kafka healthcheck was lost when I added services in the middle of the Kafka block. Fixed by restoring the team file and adding the services after kibana. |
+| 2 | Live laptop logs (Winlogbeat) | Pass: 1,304 `dataset:live` documents, still growing | Winlogbeat must run as administrator to read the Security log. Without it, nothing was sent. |
+| 3 | CIC-IDS2017 replay | Pass: 300 documents | Filebeat must read the replay file from the start. Deleting its registry was needed after a `--reset` replay. |
+| 4 | LANL replay | Pass: 300 documents | None. |
+| 5 | Stage 1 (duplicates removed) | Not confirmed: the count before and after the 300 fake alerts was not recorded | Next time, record the count before sending alerts and again after. |
+| 6 | Stage 2 (critical incident) | Pass: `laptop-luka`, critical, 96 points, 81 alerts, status closed | The 300-second gap works: the incident stayed open until the gap passed, then closed. |
+| 7 | Batch 3 (CronJob run by hand) | Pass: `batch3-manual-2` completed 1/1 in 27 seconds | None. |
+| 8 | Dashboards | Pass: both dashboards show data | The correlation map's darkest cell is `laptop-luka` on `dos`, as expected. |
+| 9 | Recovery (restart, then new alerts keep flowing) | Fail: the restart worked, but the count stayed at 101 after 50 fake alerts | Open. Stage 1 may not be receiving or saving alerts after a restart. Next step: check `kubectl logs deploy/stage1` and the offsets of `alerts.raw`. |
+
+**Lessons from today:**
+- A pod that is `Running` is not the same as a program that works. Check the output of the program with `kubectl logs`, and check the data itself in Kibana.
+- Measure before and after. A count that doesn't change tells you something is wrong, even if every pod is green.
+- Kafka and Elasticsearch have different memories: Kafka lost its topics on restart, while Elasticsearch kept its data. Recreate the topics after each cold restart.
+- A program needs administrator rights or the right config to see its data, even when it starts without errors.
