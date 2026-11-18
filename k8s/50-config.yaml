@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: psiem-config
+  namespace: psiem
+data:
+  KAFKA_BOOTSTRAP: "kafka:19092"
+  ES_URL: "http://elasticsearch:9200"

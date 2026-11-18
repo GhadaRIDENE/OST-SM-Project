@@ -183,3 +183,22 @@ Stop it with Ctrl+C.
 - Lesson: copying the topic loop into PowerShell mangled the quotes, so the topic name became "--partitions". Creating each topic with its own command avoided the problem.
 - Limit: Kafka keeps no data on a disk in this setup, so restarting its pod clears the topics. Elasticsearch keeps its data.
 - Limit: this Kubernetes runs only on my laptop. Teammates cannot reach it, so the team's shared setup is still the Docker Compose file.
+
+## Kubernetes, programs and the nightly CronJob
+- My programs (stage 1, stage 2 and the raw sink) now run as Deployments in Kubernetes, and batch 3 runs as a CronJob at 00:10 Budapest time.
+- The ConfigMap psiem-config is the notice board for the addresses: KAFKA_BOOTSTRAP is kafka:19092 and ES_URL is http://elasticsearch:9200. Every program reads them from there.
+- imagePullPolicy: IfNotPresent tells Kubernetes to use the image I built on my laptop, not download it from the internet.
+- Each program has replicas: 1. Stage 2 keeps open incidents in memory, so two copies would split the alerts and build wrong incidents.
+- A CronJob is a program that starts at a set time, runs to the end, and keeps a history. The time now lives in the platform, not in my code.
+- Lesson: when I applied a file that was empty or badly indented, Kubernetes refused it with an error that names the line. Fix the file, then apply again.
+- Lesson: after a ConfigMap changes, the programs must be restarted (kubectl rollout restart) to read the new values.
+- Lesson: kubectl logs deploy/NAME shows what a program printed. Reading the logs is the first step of any fault.
+- Lesson: when a deleted pod is replaced, the new one starts from the same plan, so the Deployment is what matters, not the pod name.
+
+## Start-up order (Kubernetes version)
+1. Docker Desktop running, Kubernetes green.
+2. kubectl apply -f k8s/ for the namespace, infrastructure and programs.
+3. Create the Kafka topics.
+4. python -m tools.create_indices.
+5. Import the dashboards in Kibana.
+6. Beats and replays on my laptop.
