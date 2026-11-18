@@ -45,6 +45,15 @@ def replay(days, rate, limit, topic, bootstrap):
     )
     sent, sending_time = 0, 0.0   # sending_time leaves out the time spent loading CSVs
     day_start = None              # set while a day is being sent
+    # send() only hands the flow to a buffer; Kafka confirms (or refuses) it later. Count the
+    # refusals, so a flow that never reached Kafka (e.g. Kafka too slow, timeout) is never silent.
+    failed, first_error = 0, None
+
+    def on_error(error):
+        nonlocal failed, first_error
+        failed += 1
+        first_error = first_error or error
+
     try:
         for day in days:
             t = time.perf_counter()
@@ -61,7 +70,7 @@ def replay(days, rate, limit, topic, bootstrap):
                 message = dict(zip(columns, row))
                 message["day"] = day
                 message["dataset"] = "cicids2017"
-                producer.send(topic, key=row[src_ip], value=message)
+                producer.send(topic, key=row[src_ip], value=message).add_errback(on_error)
                 sent += 1
                 day_sent += 1
 
@@ -73,7 +82,8 @@ def replay(days, rate, limit, topic, bootstrap):
 
                 now = time.perf_counter()
                 if now - last_report >= 10:
-                    print(f"  {sent:,} sent, {day_sent / (now - day_start):,.0f} flows/s, now at {message['Timestamp']}")
+                    print(f"  {sent:,} sent, {day_sent / (now - day_start):,.0f} flows/s, now at {message['Timestamp']}"
+                          + (f", {failed:,} FAILED so far" if failed else ""))
                     last_report = now
             sending_time += time.perf_counter() - day_start
             day_start = None
@@ -84,11 +94,16 @@ def replay(days, rate, limit, topic, bootstrap):
             sending_time += time.perf_counter() - day_start
         print("Stopped by user (Ctrl+C).")
     finally:
-        producer.flush()
+        producer.flush()   # waits until Kafka has confirmed or refused every flow
         producer.close()
         print(f"Done: {sent:,} flows sent in {sending_time:,.0f}s of sending "
               f"({sent / max(sending_time, 1e-9):,.0f} flows/s)")
-    return sent
+        if failed:
+            print(f"WARNING: {failed:,} of these {sent:,} flows did NOT reach Kafka "
+                  f"(first error: {first_error!r}). Do not use this run; replay again.")
+        else:
+            print("All flows confirmed by Kafka.")
+    return sent - failed
 
 
 def main():

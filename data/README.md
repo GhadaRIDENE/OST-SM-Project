@@ -19,3 +19,5 @@ Only Rihem's replay reads these files. Everyone else gets the flows from Kafka:
    - stage 1 (host windows) and stage 2 (model B) read it live;
    - the sink stores it in Elasticsearch (`psiem-network-flows`), and Batch 2 and the hourly
      retraining train model B from there.
+4. Rihem's Batch 2 (`batch/batch2_attack_types.py`) reads the attack flows from
+   `psiem-network-flows` too, to learn the attack types.
