@@ -1,0 +1,18 @@
+winlogbeat.event_logs:
+  - name: Security
+    ignore_older: 2h
+  - name: System
+    ignore_older: 2h
+  - name: Application
+    ignore_older: 2h
+
+fields:
+  dataset: live
+fields_under_root: true
+
+output.kafka:
+  hosts: ['localhost:9092']
+  topic: 'beats.raw'
+  required_acks: 1
+  compression: gzip
+  max_message_bytes: 1000000
