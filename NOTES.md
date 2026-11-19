@@ -224,3 +224,11 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 - Measure before and after. A count that doesn't change tells you something is wrong, even if every pod is green.
 - Kafka and Elasticsearch have different memories: Kafka lost its topics on restart, while Elasticsearch kept its data. Recreate the topics after each cold restart.
 - A program needs administrator rights or the right config to see its data, even when it starts without errors.
+
+## Device, malware and software-install collection
+- Winlogbeat also reads the Windows Defender log (events 1116 and 1117: malware found and action taken).
+- It also reads the USB device log (events 400 and 410: device connected and ready).
+- Software installs (11707 and 7045) were already collected.
+- I tested malware with the harmless EICAR test file, and the event reached psiem-raw-logs.
+- The raw sink keeps the event number in event_code, so the searches use event_code. The channel is not a searchable field.
+- Limit: these events are collected but do not yet become alerts.
