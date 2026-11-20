@@ -11,3 +11,7 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .env
+<<<<<<< HEAD
+.pytest_cache/
+=======
+>>>>>>> origin/luka
