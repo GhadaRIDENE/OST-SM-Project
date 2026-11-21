@@ -32,6 +32,8 @@ def main():
 
     alerts = [json.loads(line) for line in open(args.alerts, encoding="utf-8") if line.strip()]
     bad = [a for a in alerts if any(a.get(k) in (None, "") for k in REQUIRED) or not 0 <= a["score"] <= 1]
+    if not alerts:
+        raise SystemExit(f"{args.alerts} has no alerts: stage 2 sent none, or the export read an empty topic")
     times = [epoch(a["timestamp"]) for a in alerts]
     lo, hi = min(times) // 86400 * 86400, (max(times) // 86400 + 1) * 86400
     print(f"alerts: {len(alerts)}, hosts: {len({a['host'] for a in alerts})}, bad format: {len(bad)}, "
