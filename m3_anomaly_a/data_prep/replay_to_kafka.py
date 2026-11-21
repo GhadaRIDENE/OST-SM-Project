@@ -7,9 +7,11 @@ Message, key = host (the source computer):
   dataset         "lanl"
   host, dst_host, user, auth_type, logon_type, orientation, success
 
---speed 60 replays one minute of data per second.
+--speed 60 replays one minute of data per second. A file ending in .gz is read compressed.
+The topic is RAW_TOPIC (env), KAFKA_COMPRESSION (env, e.g. gzip) compresses the messages in Kafka.
 """
 import argparse
+import gzip
 import json
 import os
 import sys
@@ -29,7 +31,7 @@ def main():
     prod = producer()
     prev = None
     now_sec, now_iso, orig_sec, orig_iso = 0, "", None, ""
-    with open(args.file) as f:
+    with (gzip.open(args.file, "rt") if args.file.endswith(".gz") else open(args.file)) as f:
         for line in f:
             ev = json.loads(line)
             t = ev.pop("timestamp")  # the sample file stores the original LANL seconds here
