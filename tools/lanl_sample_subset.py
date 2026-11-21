@@ -6,7 +6,7 @@ LANL redteam line: time,user,src_computer,dst_computer
 Reads from the start of the file and stops at --end-time, so a partially
 downloaded auth.txt.gz is fine.
 
-    python sample_lanl.py ../../data/raw/auth.txt.gz ../../data/raw/redteam.txt.gz --end-time 200000
+    python -m tools.lanl_sample_subset data/raw/auth.txt.gz data/raw/redteam.txt.gz --end-time 200000
 
 Model A only scores the computer that starts an event, so a long slice can keep all events of a subset of
 computers: --host-percent 15 --keep-hosts C17693,C22409,C19932,C18025 (the red-team computers).
@@ -25,7 +25,7 @@ def main():
     ap.add_argument("redteam")
     ap.add_argument("--start-time", type=int, default=0, help="seconds since LANL start")
     ap.add_argument("--end-time", type=int, default=200000, help="seconds since LANL start")
-    ap.add_argument("--out-dir", default=os.path.join("..", "..", "data"))
+    ap.add_argument("--out-dir", default="data")
     ap.add_argument("--host-percent", type=int, default=100,
                     help="keep all events of this percent of the source computers (picked by a hash of the name)")
     ap.add_argument("--keep-hosts", default="", help="comma-separated computers that are always kept")

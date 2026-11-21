@@ -4,7 +4,7 @@ Reads ALERTS_TOPIC (env, default alerts.raw) from the start, without a consumer 
 source_stage "anomaly_a" and writes them in the order of their alert time. This is the file for Luka when
 stage 2 has run on a long replay (see README), e.g. with ALERTS_TOPIC=alerts.test.a.
 
-  python m3_anomaly_a/stream/export_alerts.py out.jsonl
+  python -m tools.export_anomaly_a_alerts out.jsonl
 """
 import json
 import os
@@ -12,8 +12,7 @@ import sys
 
 from kafka import KafkaConsumer, TopicPartition
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from common import ALERTS_TOPIC, KAFKA  # noqa: E402
+from common.lanl_settings import ALERTS_TOPIC, KAFKA  # noqa: E402
 
 
 def main():

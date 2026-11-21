@@ -17,14 +17,13 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from common import DATASET, RAW_TOPIC, iso, producer  # noqa: E402
+from common.lanl_settings import DATASET, RAW_TOPIC, iso, producer  # noqa: E402
 
 
 def main():
     ap = argparse.ArgumentParser()
     here = os.path.dirname(os.path.abspath(__file__))
-    ap.add_argument("--file", default=os.path.join(here, "..", "..", "data", "lanl_sample.jsonl"))
+    ap.add_argument("--file", default=os.path.join(here, "..", "data", "lanl_sample.jsonl"))
     ap.add_argument("--speed", type=float, default=60.0)
     args = ap.parse_args()
 
