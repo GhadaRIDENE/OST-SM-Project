@@ -1,10 +1,9 @@
-"""Run from m3_anomaly_a/:  python -m unittest discover tests"""
+"""Run from the project folder:  python -m unittest tests.test_anomaly_a_windows tests.test_anomaly_a_scorer tests.test_anomaly_a_alerting tests.test_anomaly_a_ewma"""
 import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "stream"))
-from windowing import Windower  # noqa: E402
+from stream.host_windows import Windower  # noqa: E402
 
 
 def ev(t, host, dst=None):

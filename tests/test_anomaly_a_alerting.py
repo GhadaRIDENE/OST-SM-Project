@@ -2,8 +2,7 @@ import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "stream"))
-from alerting import HostDayAlerter  # noqa: E402
+from stream.anomaly_a_alerting import HostDayAlerter  # noqa: E402
 
 H = 3600
 

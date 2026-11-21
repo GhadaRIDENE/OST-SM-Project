@@ -5,7 +5,7 @@ machine initiates) and for its destination computer (role "dst", how much a
 machine is logged into).
 
 Records with role "src" and a non-zero count also carry the features of the batch model
-(computed exactly like batch/build_series_big.py and batch/model_a_final.py):
+(computed exactly like batch/anomaly_a_series.py and batch/anomaly_a_train.py):
   distinct_dst        different computers the host logged into in this window
   new_dst             of those, how many it had never contacted in an earlier window
   distinct_user       different user accounts in the host's events in this window

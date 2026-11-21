@@ -3,7 +3,7 @@
 One alert per host and day (dataset time, days of 86,400 s): the alert goes out at the moment the host has
 had unusual windows in MIN_HOURS different hours of that day. A single unusual hour is not enough; the
 attacker host in the LANL data is unusual in 6-10 hours of every day, while one-off oddities are not.
-Chosen with the validation/test numbers in batch/model_a_final.py (2 hours: 609 alerts in 3 days, covering
+Chosen with the validation/test numbers in batch/anomaly_a_train.py (2 hours: 609 alerts in 3 days, covering
 25 of the 30 labelled attack host-hours; one alert per host-hour would be 6,169).
 """
 

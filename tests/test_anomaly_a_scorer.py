@@ -6,9 +6,8 @@ import numpy as np
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "stream"))
-from ae_scorer import FEATURES, AutoencoderScorer, EwmaScorer, feature_row  # noqa: E402
-from windowing import COUNTS  # noqa: E402
+from stream.anomaly_a_scorer import FEATURES, AutoencoderScorer, EwmaScorer, feature_row  # noqa: E402
+from stream.host_windows import COUNTS  # noqa: E402
 
 
 def rec(count=5, dst=2, new=0, since=1, seen=50, role="src", users=1, new_pairs=0, fails=0, d=0.0, **extra):

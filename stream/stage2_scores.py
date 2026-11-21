@@ -1,8 +1,8 @@
 """Stage 2: score every closed window of host.rates, host.rates -> host.anomaly-scores-a (+ alerts.raw).
 
-Scorer (env SCORER): "autoencoder" (default, the ensemble trained in batch/model_a_final.py, loaded from
+Scorer (env SCORER): "autoencoder" (default, the ensemble trained in batch/anomaly_a_train.py, loaded from
 MODEL_PATH, default data/model_a_final.joblib) or "ewma" (running-average baseline, no model file).
-The autoencoder scores the "src" windows that carry the model features (see windowing.py), so
+The autoencoder scores the "src" windows that carry the model features (see host_windows.py), so
 host.rates must have been written by the current stage 1.
 
 host.anomaly-scores-a message, key = host:
@@ -10,7 +10,7 @@ host.anomaly-scores-a message, key = host:
   orig_timestamp  start of the window (dataset time as ISO)
   dataset, model ("A"), method ("autoencoder" / "ewma"), window_start, host, role, count
   score           0..1, higher = more unusual (autoencoder: share of training windows with a smaller
-                  error, fine in the tail: 0.9999 = most unusual 0.01%; ewma: see detector.py)
+                  error, fine in the tail: 0.9999 = most unusual 0.01%; ewma: see anomaly_a_ewma.py)
   anomaly         true when score >= ALERT_SCORE
   autoencoder adds `error`; ewma adds `expected` and `z`
 
@@ -31,11 +31,10 @@ import uuid
 
 import joblib
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from common import (ALERTS_TOPIC, DATASET, MODEL_PATH, RATES_TOPIC, SCORES_TOPIC, STAGE2_GROUP,  # noqa: E402
+from common.lanl_settings import (ALERTS_TOPIC, DATASET, MODEL_PATH, RATES_TOPIC, SCORES_TOPIC, STAGE2_GROUP,  # noqa: E402
                     consumer, iso, producer)
-from ae_scorer import AutoencoderScorer, EwmaScorer  # noqa: E402
-from alerting import HostDayAlerter  # noqa: E402
+from stream.anomaly_a_scorer import AutoencoderScorer, EwmaScorer  # noqa: E402
+from stream.anomaly_a_alerting import HostDayAlerter  # noqa: E402
 
 
 def make_scorer():

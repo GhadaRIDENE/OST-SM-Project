@@ -10,7 +10,7 @@ host.rates message, key = host:
   dataset, host, role ("src"/"dst"), count
   distinct_dst, new_dst, windows_since_last, windows_seen
                   only on role "src" records with count > 0: the features of the batch model
-                  (see windowing.py)
+                  (see host_windows.py)
   final          true when the window is closed; false for the snapshot written when the stream
                   goes quiet. A final=true record for the same window may follow and replaces it.
 """
@@ -18,9 +18,8 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from common import DATASET, RAW_TOPIC, RATES_TOPIC, STAGE1_GROUP, WINDOW_S, consumer, iso, producer  # noqa: E402
-from windowing import Windower  # noqa: E402
+from common.lanl_settings import DATASET, RAW_TOPIC, RATES_TOPIC, STAGE1_GROUP, WINDOW_S, consumer, iso, producer  # noqa: E402
+from stream.host_windows import Windower  # noqa: E402
 
 # Hosts with at least this many events so far also get zero counts in quiet windows.
 MIN_EVENTS_FOR_ZEROS = int(os.getenv("MIN_EVENTS_FOR_ZEROS", "1000"))

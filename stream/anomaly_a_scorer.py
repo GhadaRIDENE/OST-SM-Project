@@ -1,7 +1,7 @@
 """Stage 2 scorers, with no Kafka in them. Each has score_many(records) -> list of result dicts or None.
 
-AutoencoderScorer: the autoencoder ensemble trained in batch/model_a_final.py (data/model_a_final.joblib).
-  It scores the "src" records of host.rates that have a count and the model features (see windowing.py).
+AutoencoderScorer: the autoencoder ensemble trained in batch/anomaly_a_train.py (data/model_a_final.joblib).
+  It scores the "src" records of host.rates that have a count and the model features (see host_windows.py).
   Inputs, in this order (FEATURES): log1p of count, distinct_dst, new_dst, windows_since_last, windows_seen,
   distinct_user, new_user_dst, failures, then the six d_* values (already logs), standardized by each
   member's saved scaler.
@@ -11,14 +11,14 @@ AutoencoderScorer: the autoencoder ensemble trained in batch/model_a_final.py (d
   The bundle also holds alert_score, the threshold chosen on a validation period, and warmup_s: while a stream
   is younger than that (dataset time since its first window) every host looks new, so stage 2 sends no alerts.
 
-EwmaScorer: the simple running-average baseline (detector.py), needs no trained model.
+EwmaScorer: the simple running-average baseline (anomaly_a_ewma.py), needs no trained model.
 """
 import math
 
 import numpy as np
 
-from detector import RateDetector
-from windowing import COUNTS
+from stream.anomaly_a_ewma import RateDetector
+from stream.host_windows import COUNTS
 
 LOG_FEATURES = ["count", "distinct_dst", "new_dst", "windows_since_last", "windows_seen",
                 "distinct_user", "new_user_dst", "failures"]

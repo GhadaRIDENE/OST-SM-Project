@@ -17,7 +17,7 @@ SCORES_TOPIC = os.getenv("SCORES_TOPIC", "host.anomaly-scores-a")  # stage 2 out
 ALERTS_TOPIC = os.getenv("ALERTS_TOPIC", "alerts.raw")             # shared alert inbox (format: Luka's schema)
 STAGE2_GROUP = os.getenv("STAGE2_GROUP", "hajer-stage2")
 MODEL_PATH = os.getenv("MODEL_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                                    "..", "data", "model_a_final.joblib"))  # trained in batch/model_a_final.py
+                                                    "..", "data", "model_a_final.joblib"))  # trained in batch/anomaly_a_train.py
 DATASET = "lanl"
 WINDOW_S = 10
 
