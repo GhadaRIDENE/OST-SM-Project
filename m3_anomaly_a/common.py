@@ -16,6 +16,8 @@ STAGE1_GROUP = os.getenv("STAGE1_GROUP", "hajer-stage1")  # team rule: <member>-
 SCORES_TOPIC = os.getenv("SCORES_TOPIC", "host.anomaly-scores-a")  # stage 2 output
 ALERTS_TOPIC = os.getenv("ALERTS_TOPIC", "alerts.raw")             # shared alert inbox (format: Luka's schema)
 STAGE2_GROUP = os.getenv("STAGE2_GROUP", "hajer-stage2")
+MODEL_PATH = os.getenv("MODEL_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                    "..", "data", "model_a_final.joblib"))  # trained in batch/model_a_final.py
 DATASET = "lanl"
 WINDOW_S = 10
 
@@ -39,6 +41,7 @@ def producer():
         key_serializer=lambda k: k.encode(),
         value_serializer=lambda v: json.dumps(v).encode(),
         linger_ms=20,  # group messages into small batches
+        compression_type=os.getenv("KAFKA_COMPRESSION") or None,  # e.g. "gzip": far less disk for long replays
     )
 
 
