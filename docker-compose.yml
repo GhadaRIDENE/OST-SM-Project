@@ -23,8 +23,6 @@
 # limit (mem_limit), so a misbehaving service cannot slow down the whole laptop.
 
 name: psiem
-<<<<<<< HEAD
-=======
 x-psiem-app: &psiem-app
   build: .
   image: psiem-app:latest
@@ -35,7 +33,6 @@ x-psiem-app: &psiem-app
     - kafka
     - elasticsearch
   restart: unless-stopped
->>>>>>> origin/luka
 
 services:
   # ---------- Kafka: one broker (KRaft mode, no ZooKeeper) ----------
@@ -181,8 +178,6 @@ services:
       interval: 10s
       timeout: 10s
       retries: 30
-<<<<<<< HEAD
-=======
       
   stage1:
     <<: *psiem-app
@@ -203,7 +198,6 @@ services:
     <<: *psiem-app
     container_name: psiem-batch3
     command: python -m batch.run_scheduler --now
->>>>>>> origin/luka
 
 volumes:
   kafkadata:

@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # T9 PSIEM: Personal SIEM
 
 A small SIEM for personal devices. Two public security datasets are replayed into the
@@ -138,7 +137,6 @@ and the sink must have run first.
 - Tested live on 100,000 Thursday flows: every flow answered once, none missed; alert counts add up
   to the predicted attacks, no repeated `alert_id`. The once model catches almost none of Thursday's
   web attacks (104 flows), because Monday-Wednesday has no web attacks: the hourly model is meant to fix this.
-=======
 # PSIEM: Security Information and Event Management, team GHRLS
 
 PSIEM collects logs, detects attacks with four models, groups the alerts into incidents, and shows the results in dashboards. It runs on one laptop, on Kubernetes, and can be rebuilt from the files in this repository with one command.
@@ -247,4 +245,3 @@ The full integration test (day 31) is in NOTES.md, with the result of each check
 - Ghada: model B.
 - Hajer: LANL replay, anomaly A.
 - Slim: anomaly B.
->>>>>>> origin/luka

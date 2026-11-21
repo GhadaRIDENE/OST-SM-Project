@@ -10,10 +10,8 @@ def run_batch3():
     print('--- batch 3 started ---')
     for day in ['yesterday', 'today']:
         subprocess.run([sys.executable, '-m', 'batch.batch3_daily_stats', '--day', day], check=False)
-<<<<<<< HEAD
-=======
+
         subprocess.run([sys.executable, '-m', 'batch.batch3_clustering'], check=False)
->>>>>>> origin/luka
     print('--- batch 3 finished ---')
 
 
