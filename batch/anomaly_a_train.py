@@ -1,7 +1,7 @@
 """Batch: train the final model A and choose its alert threshold.
 
 Model: ensemble of 3 autoencoders (scikit-learn MLPRegressor 8-3-8 hidden layers, one per seed, each trained on
-300,000 random train windows) on the 14 features of stream/windowing.py (the counts and the host's own
+300,000 random train windows) on the 14 features of stream/host_windows.py (the counts and the host's own
 running averages). Window error = mean over the members of log(1 + squared rebuild error).
 Score = share of training windows with a smaller error (fine grid in the tail).
 
@@ -14,7 +14,7 @@ Periods (LANL seconds, from data/series_ext.pkl.gz):
 A host-hour is flagged when any window of that host in that hour reaches the threshold. Alerts: one per host
 and day for hosts flagged in at least 2 different hours of that day (stream/alerting.py). Red-team labels are used only to report.
 
-  python m3_anomaly_a/batch/model_a_final.py        (needs data/series_ext.pkl.gz: build_series_big.py)
+  python -m batch.anomaly_a_train        (needs data/series_ext.pkl.gz: anomaly_a_series.py)
 Writes data/model_a_final.joblib.
 """
 import os
@@ -28,10 +28,8 @@ from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "stream"))
-import features_experiment as fe  # noqa: E402
-from ae_scorer import FEATURES, LOG_FEATURES  # noqa: E402
+from batch import anomaly_a_features as fe  # noqa: E402
+from stream.anomaly_a_scorer import FEATURES, LOG_FEATURES  # noqa: E402
 
 warnings.filterwarnings("ignore")
 SERIES = "series_ext.pkl.gz"
@@ -88,7 +86,7 @@ def write_alerts(frame, err, threshold, q_err, probs, min_hours=2):
     n_hours = top.groupby(["host", "day"]).size().rename("n_hours")
     best = top.loc[top.groupby(["host", "day"])["err"].idxmax()].join(n_hours, on=["host", "day"])
     best = best[best["n_hours"] >= min_hours].sort_values("window_start")
-    out = os.path.join(HERE, "..", "..", "data", "anomaly_a_alerts_test.jsonl")
+    out = os.path.join(HERE, "..", "data", "anomaly_a_alerts_test.jsonl")
     with open(out, "w", encoding="utf-8") as f:
         for r, sc in zip(best.itertuples(), np.interp(best["err"], q_err, probs)):
             ts = pd.Timestamp(int(r.window_start), unit="s", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -142,7 +140,7 @@ def main():
     report("test      ", g_test, threshold_err, test_days)
     write_alerts(part["test"], err_test, threshold_err, q_err, probs)
 
-    out = os.path.join(HERE, "..", "..", "data", "model_a_final.joblib")
+    out = os.path.join(HERE, "..", "data", "model_a_final.joblib")
     joblib.dump({"autoencoder": {"features": FEATURES, "members": members, "quantile_errors": q_err,
                                  "quantile_probs": probs, "alert_score": round(alert_score, 6)},
                  "info": {"train": TRAIN, "validation": VAL, "test": TEST, "budget_per_day": BUDGET_PER_DAY, "warmup_s": WARMUP_S}}, out)

@@ -15,7 +15,7 @@ One row per (host, 10 s window) with at least one event as source, written to da
 The file is time-ordered, so it is read once in chunks; a window that is cut by a chunk edge is carried
 over to the next chunk.
 
-  python m3_anomaly_a/batch/build_series_big.py [--start 432000] [--end 950400]
+  python -m batch.anomaly_a_series [--start 432000] [--end 950400]
 """
 import argparse
 import gzip
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "..", "..", "data")
+DATA = os.path.join(HERE, "..", "data")
 WINDOW_S = 10
 
 

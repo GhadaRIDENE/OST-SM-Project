@@ -1,12 +1,12 @@
 """How many alerts do we get if windows are grouped per host and hour, and how many attacks do they catch?
 
-Autoencoder on the 14 per-host features (see features_experiment.py), trained on days 6-8, scored on ALL
+Autoencoder on the 14 per-host features (see anomaly_a_features.py), trained on days 6-8, scored on ALL
 windows of the test period. One alert candidate = one (host, hour) with the largest window error in that hour.
 For several alert budgets (the K most unusual host-hours of the whole test period) it prints how many
 red-team host-hours and red-team windows are inside, and how many hosts that touches. The last table is the
 average of the 3 seeds (mean of log error), which removes most of the seed-to-seed variation.
 
-  python m3_anomaly_a/batch/grouping_experiment.py [series file] [test start] [test end]
+  python -m batch.anomaly_a_grouping [series file] [test start] [test end]
   default: series_big.pkl.gz, 691200 (day 8) .. 950400 (day 11)
   validation on another period: series_ext.pkl.gz 1036800 1296000   (days 12-15)
 """
@@ -19,8 +19,7 @@ import pandas as pd
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import features_experiment as fe  # noqa: E402
+from batch import anomaly_a_features as fe  # noqa: E402
 
 warnings.filterwarnings("ignore")
 BUDGETS = (50, 200, 1000, 5000, 20000, 100000)

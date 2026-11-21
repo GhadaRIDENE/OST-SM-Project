@@ -11,7 +11,7 @@ Output data/series.csv.gz, one row per (host, 10 s window) with at least one eve
   new_dst        destinations in this window that the host had never contacted earlier in the sample
   redteam        1 if a red-team event started from this host in this window (label, never a model input)
 
-Run from anywhere:  python m3_anomaly_a/batch/build_series.py
+Run from anywhere:  python -m batch.anomaly_a_series_small
 """
 import os
 
@@ -19,7 +19,7 @@ import pandas as pd
 
 WINDOW_S = 10
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "..", "..", "data")
+DATA = os.path.join(HERE, "..", "data")
 
 
 def main():

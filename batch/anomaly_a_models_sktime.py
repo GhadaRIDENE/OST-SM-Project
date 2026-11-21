@@ -4,7 +4,7 @@ Time split (LANL seconds): train = windows before SPLIT, test = windows from SPL
 Labels (`redteam`) are used only to evaluate, never as a model input.
 
 Models, each giving every (host, window) of the test period a score (higher = more anomalous):
-  ewma      the stage 2 baseline (stream/detector.py) run over the series
+  ewma      the stage 2 baseline (stream/anomaly_a_ewma.py) run over the series
   hampel    sktime HampelDetector (rolling median / MAD) on each busy host's dense event-count series
   forecast  sktime ExponentialSmoothing per busy host, trained on the train period; score = one-step-ahead error
   autoenc   autoencoder (scikit-learn MLPRegressor, 5-8-3-8-5) on the same features; score = rebuild error
@@ -16,7 +16,8 @@ Models, each giving every (host, window) of the test period a score (higher = mo
 Evaluation: for the red-team windows in the test period, where do they rank among all test windows?
 (0% = most anomalous window of all.) Also written: data/scores_batch.csv.gz and data/model_a.joblib.
 
-Run:  python m3_anomaly_a/batch/model_a.py
+Run:  python -m batch.anomaly_a_models_sktime
+Extra packages, not in requirements.txt (this is the first comparison, kept as a record):  pip install sktime statsmodels pyod hmmlearn
 """
 import os
 import sys
@@ -31,10 +32,9 @@ from sktime.detection.hampel import HampelDetector
 
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "stream"))
-from detector import RateDetector  # noqa: E402
+from stream.anomaly_a_ewma import RateDetector  # noqa: E402
 
-DATA = os.path.join(HERE, "..", "..", "data")
+DATA = os.path.join(HERE, "..", "data")
 START, END, WINDOW_S = 140000, 165000, 10
 SPLIT = 152500            # half of the sample
 SUBLOF_BLOCK = 251        # SubLOF fits one LOF per block of this many 10 s windows (251 so no block is left with 1 point)

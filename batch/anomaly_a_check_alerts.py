@@ -1,7 +1,7 @@
 """Check an alert .jsonl file against the LANL red-team labels: format, precision and recall.
 
-  python m3_anomaly_a/batch/check_alerts.py data/anomaly_a_hostdays_test.jsonl            (one alert per host and day)
-  python m3_anomaly_a/batch/check_alerts.py data/anomaly_a_alerts_test.jsonl --by hour    (one alert per host-hour file)
+  python -m batch.anomaly_a_check_alerts data/anomaly_a_hostdays_test.jsonl            (one alert per host and day)
+  python -m batch.anomaly_a_check_alerts data/anomaly_a_alerts_test.jsonl --by hour    (one alert per host-hour file)
 
 Needs data/raw/redteam.txt.gz. Labelled red-team activity = (host, day or hour) pairs with a red-team event
 whose time lies in the days covered by the alerts. An alert is a hit when its host has such activity in its
@@ -40,7 +40,7 @@ def main():
           f"days covered: {lo // 86400} to {hi // 86400 - 1}")
 
     red = set()
-    with gzip.open(os.path.join(HERE, "..", "..", "data", "raw", "redteam.txt.gz"), "rt") as f:
+    with gzip.open(os.path.join(HERE, "..", "data", "raw", "redteam.txt.gz"), "rt") as f:
         for line in f:
             t, _user, host, _dst = line.strip().split(",")
             if lo <= int(t) < hi:

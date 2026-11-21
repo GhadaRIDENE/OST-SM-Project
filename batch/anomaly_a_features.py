@@ -11,7 +11,7 @@ train = WARMUP_END .. SPLIT, test = SPLIT .. end. Red-team labels are used only 
 Test negatives are sampled (all red windows are kept), which leaves AUC and recall unchanged in expectation.
 Alert-rate columns: share of red-team test windows ranked in the top x% of test windows.
 
-  python m3_anomaly_a/batch/features_experiment.py [base] [user] [host]   (default: all three)
+  python -m batch.anomaly_a_features [base] [user] [host]   (default: all three)
 """
 import os
 import sys
@@ -25,7 +25,7 @@ from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
 warnings.filterwarnings("ignore")
-DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data")
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 START, WARMUP_END, SPLIT, W = 432000, 432000 + 86400, 691200, 10   # day 5, day 6, day 8
 SEEDS = [0, 1, 2, 3, 4]
 SETS = {
