@@ -29,7 +29,8 @@ def main():
     args = ap.parse_args()
 
     prod = producer()
-    prev = None
+    print(f"replaying {args.file} into {RAW_TOPIC}", flush=True)
+    prev, sent = None, 0
     now_sec, now_iso, orig_sec, orig_iso = 0, "", None, ""
     with (gzip.open(args.file, "rt") if args.file.endswith(".gz") else open(args.file)) as f:
         for line in f:
@@ -48,7 +49,11 @@ def main():
             msg = {"timestamp": now_iso, "orig_timestamp": orig_iso, "orig_time": t,
                    "dataset": DATASET, **ev}
             prod.send(RAW_TOPIC, key=msg["host"], value=msg)
+            sent += 1
+            if sent % 500_000 == 0:
+                print(f"{sent} events sent to {RAW_TOPIC}, dataset time {orig_iso}", flush=True)
     prod.flush()
+    print(f"done: {sent} events sent to {RAW_TOPIC}", flush=True)
 
 
 if __name__ == "__main__":

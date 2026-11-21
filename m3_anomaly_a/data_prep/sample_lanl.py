@@ -10,7 +10,7 @@ downloaded auth.txt.gz is fine.
 
 Model A only scores the computer that starts an event, so a long slice can keep all events of a subset of
 computers: --host-percent 15 --keep-hosts C17693,C22409,C19932,C18025 (the red-team computers).
-For a long slice use --gzip and --out-dir (e.g. ../../data/big): the plain JSON is about 170 bytes per event.
+For a long slice use --gzip and --out-dir (e.g. ../../data/sample): the plain JSON is about 170 bytes per event.
 """
 import argparse
 import gzip
