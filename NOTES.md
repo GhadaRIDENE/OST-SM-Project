@@ -255,3 +255,12 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 - I stored it in data/samples and sent it through the pipeline with the file sender.
 - Stage 1 kept ___ of 442 alerts (from the counters in its logs). The rest were dropped as low score or duplicates, which is the filter working.
 - Slim says detection quality is still being improved, so his scores are preliminary.
+
+## Hajer's anomaly A alerts (final)
+- Hajer's file has 536 alerts on 503 hosts, from a real run of her pipeline (replay, stage 1, stage 2, export) on a LANL sample covering days 11 to 13. It validated with bad: 0.
+- Her alerts are one per host and day, sent when the host has unusual windows in at least 2 different hours of that day. count is the number of those hours, and score is the best score of the day so far.
+- Day 11 has no alerts: it's a warm-up, because every host looks new on the first day.
+- Her timestamps are the send times (21 Nov), not the data times. For the report, I use her file as it is.
+- Quality: the detector finds unusual activity, not confirmed attacks. On the sample, 4 of 6 red-team host-days have an alert, and all 3 attacker hosts that were active appear. Only about 0.75% of the alerts are on red-team activity, so the alerts work best as supporting evidence next to other sources.
+- Lesson: a sample that keeps all attack hosts but only part of the others changes the rates. Check that before comparing with a full dataset.
+- Lesson: the anomaly detector needs a warm-up day, so the first day gives no alerts.
