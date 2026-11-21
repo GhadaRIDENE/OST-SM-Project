@@ -239,9 +239,12 @@ def fit_autoencoder(s, test):
     err = ((ae.predict(x_test) - x_test) ** 2).sum(axis=1)
     out = np.zeros(len(s))
     out[test] = err
+    train_err = ((ae.predict(x_train) - x_train) ** 2).sum(axis=1)
     print(f"autoencoder: trained {ae.n_iter_} epochs on {len(x_train)} windows, "
-          f"mean rebuild error train {((ae.predict(x_train) - x_train) ** 2).sum(axis=1).mean():.3f}")
-    return out, {"model": ae, "scaler": scaler}
+          f"mean rebuild error train {train_err.mean():.3f}")
+    # stage 2 turns a rebuild error into 0..1 as "share of training windows with a smaller error"
+    quantiles = np.quantile(train_err, np.linspace(0, 1, 1001))
+    return out, {"model": ae, "scaler": scaler, "error_quantiles": quantiles}
 
 
 def fit_iforest(s):
