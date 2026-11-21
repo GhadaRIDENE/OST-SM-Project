@@ -7,7 +7,7 @@ from stream.stage_host_normalization import normalize_lanl_event
 class TestHostNormalization(unittest.TestCase):
 
     def setUp(self):
-        self.event = {
+        self.event={
             "dataset": "lanl",
             "host": " C123 ",
             "timestamp": "2026-11-15T17:00:00+01:00",
@@ -16,7 +16,7 @@ class TestHostNormalization(unittest.TestCase):
         }
 
     def test_valid_event(self):
-        result = normalize_lanl_event(self.event)
+        result=normalize_lanl_event(self.event)
 
         self.assertEqual(result["host"], "C123")
         self.assertEqual(

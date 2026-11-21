@@ -4,6 +4,7 @@ from sktime.forecasting.naive import NaiveForecaster
 
 """Train and evaluate a host-level novelty forecasting baseline."""
 
+MODEL_OUTPUT = "data/processed/slim_anomaly_b_model.npz"
 DATA="data/processed/lanl_host_windows_novelty.csv"
 REDTEAM="data/redteam_sample.csv"
 OUTPUT="data/processed/slim_model_b_scored.csv"
@@ -59,15 +60,27 @@ def main():
     # the mean strategy gives a constant forecast per host
     forecast = model.predict(fh=[1]).iloc[0]
 
-    # score later active host-minutes
-    later=df[(df["window_start"]>=train_end)&df["host"].isin(hosts)].copy()
+    # The population average provides a baseline for new hosts.
+    population_expected = float(train.to_numpy().mean())
 
-    later["expected"]=(later["host"].map(forecast.to_dict()))
+    # Score ALL active host-minutes, not only trained hosts.
+    later = df[df["window_start"] >= train_end].copy()
 
-    later["error"]=(later["new_destinations"]-later["expected"]).clip(lower=0)
+    # Identify hosts that were not observed during training.
+    later["cold_start"] = ~later["host"].isin(hosts)
+
+    # known hosts use their sktime forecast
+    # unseen hosts use the population fallback
+    later["expected"]=(later["host"].map(forecast.to_dict()).fillna(population_expected))
+
+    # only positive deviations are considered anomalous
+    later["error"]=(later["new_destinations"] - later["expected"]).clip(lower=0)
+
+    print("Population fallback:", population_expected)
+    print("Cold-start windows:", int(later["cold_start"].sum()))
+    print("Cold-start hosts:", later.loc[later["cold_start"], "host"].nunique())
 
     calibration=later[later["window_start"]<first_attack]
-
     test=later[later["window_start"]>=first_attack].copy()
 
     # comparing each future error with historical errors
@@ -76,16 +89,22 @@ def main():
     if len(reference)==0:
         raise ValueError("Calibration period has no observations")
 
-    test["score"]=(
-        np.searchsorted(
-            reference,
-            test["error"].to_numpy(),
-            side="left",
-        )/len(reference)
+    # saving the fitted baseline and calibration information for reuse by the Kafka streaming detector
+    np.savez_compressed(
+        MODEL_OUTPUT,
+        hosts=np.asarray(forecast.index, dtype=str),
+        expected=forecast.to_numpy(dtype=float),
+        population_expected=np.float64(population_expected),
+        calibration_errors=reference.astype(float),
+        alert_threshold=np.float64(ALERT_PERCENTILE),
+        window_seconds=np.int64(WINDOW),
+        test_start=np.int64(first_attack),
+        data_start=np.int64(start),
     )
+    print("Saved model artifact:", MODEL_OUTPUT)
 
+    test["score"]=(np.searchsorted(reference, test["error"].to_numpy(), side="left")/len(reference))
     test["is_alert"]=test["score"]>=ALERT_PERCENTILE
-
     test.to_csv(OUTPUT, index=False)
 
     print("\nMODEL RESULTS")
@@ -105,11 +124,25 @@ def main():
         how="left",
     )
 
-    print(matches[["timestamp", "src_host", "dst_host", "score", "is_alert"]].to_string(index=False))
+    # record-level evaluation
+    scored_records = int(matches["score"].notna().sum())
+    flagged_records = int(matches["is_alert"].eq(True).sum())
 
-    detected=int(matches["is_alert"].fillna(False).sum())
+    # window-level evaluation: multiple attacks in one host-minute
+    # correspond to the same model prediction
+    unique_windows = matches.drop_duplicates(subset=["src_host", "window_start"])
+    scored_windows=int(unique_windows["score"].notna().sum())
+    flagged_windows=int(unique_windows["is_alert"].eq(True).sum())
 
-    print(f"\nKnown attacks flagged: {detected}/{len(red)}")
+    print(f"\nKnown attack records: {len(matches)}")
+    print(f"Records scored: {scored_records}/{len(matches)}")
+    print(f"Records flagged: {flagged_records}/{len(matches)}")
+    print(f"\nUnique attack host-minutes: {len(unique_windows)}")
+    print(f"Windows scored: {scored_windows}/{len(unique_windows)}")
+    print(f"Windows flagged: {flagged_windows}/{len(unique_windows)}")
+    print("\nExample attack predictions:")
+    print(matches[["timestamp", "src_host", "dst_host", "score", "is_alert"]].head(15).to_string(index=False))
+
     print("Saved scored windows:", OUTPUT)
 
 

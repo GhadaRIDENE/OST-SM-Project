@@ -17,3 +17,5 @@ __pycache__/
 /data/lanl_sample.jsonl
 /data/redteam_sample.csv
 /data/processed/
+/data/incoming/
+/data/old_sample/
