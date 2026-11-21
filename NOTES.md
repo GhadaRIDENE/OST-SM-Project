@@ -232,3 +232,26 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 - I tested malware with the harmless EICAR test file, and the event reached psiem-raw-logs.
 - The raw sink keeps the event number in event_code, so the searches use event_code. The channel is not a searchable field.
 - Limit: these events are collected but do not yet become alerts.
+## Rihem's alerts (model A) and the filter decision
+- Rihem's final model A run has 960 alerts in the grouped format (one per attacker -> victim pair per minute, with count). Both files validated with bad: 0: rihem_model_a_final.jsonl and rihem_batch2_labelled_final.jsonl.
+- Her labelled file has the same alerts with the real attack type from her Batch 2 model, plus the true label for scoring. The labels are the attack types she expects; her false alarms also get a type, because Batch 2 only knows attack types.
+- Her numbers by true label: 869 BENIGN (false alarms) and 91 real attacks. I checked both with a short script on the labelled file, and they match her message.
+- Her proposed filter: send only alerts with score at least 0.8 and at least 2 flows. It keeps 201 alerts (112 false alarms and 89 real attacks). I checked the rule on the model A file, which has 960 rows.
+- Decision: Rihem filters before sending, so the shared stage 1 stays unchanged for the whole team. The rule drops 2 real attacks (91 to 89), which she records in her README as a known trade-off.
+- Decision on labels: the final run keeps label = "attack", so false alarms stay in "other" and the severity does not change. If the team switches later, attack types go only on alerts she is confident about.
+- Lesson: the same numbers can mean different things. 869 is by true label, while 572 alerts have count = 1 (one flow). Check which measure someone uses before comparing figures.
+- Lesson: count and score separate real attacks from false alarms well, so a filter on count helps the severity more than a filter on score alone.
+
+
+## Model B, requirements and the team repository
+- Ghada's model B alerts (54 alerts, grouped one per attacker -> victim pair per minute, with count) validated with bad: 0. 39 come from the days the model was trained on, and 15 from Thursday and Friday, which are the honest test.
+- Her requirements file is the shared one: my list plus matplotlib, river 0.27, joblib and pytest. I adopted it.
+- Her README is the root README of the team repository. I kept my own README in my folder for my submission.
+- Lesson: a pinned version (river==0.27) can break an install on one machine and not another, so the pin belongs to the owner of the library.
+
+
+## Slim's anomaly B file and the integration test
+- Slim's file (anomaly B, real LANL data) had 442 alerts, one per anomalous host per 60-second window. Validation passed with good: 442 | bad: 0, and the IDs are unique.
+- I stored it in data/samples and sent it through the pipeline with the file sender.
+- Stage 1 kept ___ of 442 alerts (from the counters in its logs). The rest were dropped as low score or duplicates, which is the filter working.
+- Slim says detection quality is still being improved, so his scores are preliminary.
