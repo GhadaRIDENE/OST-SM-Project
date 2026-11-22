@@ -1,0 +1,76 @@
+{
+  "features": [
+    "bwd_packet_length_std",
+    "fwd_packet_length_max",
+    "syn_flag_count",
+    "psh_flag_count",
+    "total_length_of_fwd_packet",
+    "rst_flag_count",
+    "bwd_packet_length_max",
+    "fwd_segment_size_avg",
+    "flow_duration",
+    "fwd_act_data_pkts",
+    "fwd_seg_size_min",
+    "ack_flag_count",
+    "fin_flag_count",
+    "total_tcp_flow_time",
+    "bwd_bulk_rate_avg",
+    "is_well_known_port",
+    "bwd_iat_total",
+    "fwd_iat_min",
+    "bwd_packets_s",
+    "total_bwd_packets",
+    "flow_bytes_s",
+    "fwd_rst_flags",
+    "down_up_ratio",
+    "fwd_header_length",
+    "total_fwd_packet"
+  ],
+  "source_columns": [
+    "Bwd Packet Length Std",
+    "Fwd Packet Length Max",
+    "SYN Flag Count",
+    "PSH Flag Count",
+    "Total Length of Fwd Packet",
+    "RST Flag Count",
+    "Bwd Packet Length Max",
+    "Fwd Segment Size Avg",
+    "Flow Duration",
+    "Fwd Act Data Pkts",
+    "Fwd Seg Size Min",
+    "ACK Flag Count",
+    "FIN Flag Count",
+    "Total TCP Flow Time",
+    "Bwd Bulk Rate Avg",
+    "is_well_known_port",
+    "Bwd IAT Total",
+    "Fwd IAT Min",
+    "Bwd Packets/s",
+    "Total Bwd packets",
+    "Flow Bytes/s",
+    "Fwd RST Flags",
+    "Down/Up Ratio",
+    "Fwd Header Length",
+    "Total Fwd Packet"
+  ],
+  "cleaning": {
+    "drop_protocols": [
+      0
+    ],
+    "infinity_to_zero": [
+      "flow_bytes_s",
+      "flow_packets_s"
+    ],
+    "negative_to_zero": [
+      "fwd_header_length",
+      "bwd_header_length"
+    ]
+  },
+  "derived": {
+    "is_well_known_port": "dst_port < 1024"
+  },
+  "label": {
+    "is_attack": "0 if label == 'BENIGN' or label ends with ' - Attempted', else 1",
+    "keep_label_text": true
+  }
+}

@@ -1,1 +1,160 @@
-# OST-SM-Project
+# T9 PSIEM: Personal SIEM
+
+A small SIEM for personal devices. Two public security datasets are replayed into the
+system as if they were live. Events flow through Kafka, stream stages process them in
+Python, results are stored in Elasticsearch and shown in Kibana. Batch jobs (sktime,
+scikit-learn) train models on the stored history.
+
+## Architecture
+
+Data sources -> Kafka -> stream processing (Python) -> Elasticsearch -> Kibana,
+plus batch processing on the data stored in Elasticsearch.
+
+## Quick start
+
+    docker compose up -d                # Kafka + Elasticsearch + Kibana
+    pip install -r requirements.txt
+    python infra/check_kafka.py         # checks Kafka and the topics
+
+Start only what you need, see infra/README.md. Run code from the project folder:
+`python -m stream.<file>`.
+
+## Who does what
+
+Topics, indexes and message formats per member are in infra/README.md and
+infra/kafka/topics.txt.
+
+## Data
+
+Datasets are not in git. Put them in `data/` (ignored by git).
+
+- LANL: https://csr.lanl.gov/data/cyber1/ (auth.txt.gz and redteam.txt.gz)
+- CIC-IDS2017: [TODO add the download link](https://intrusion-detection.distrinet-research.be/CNS2022/
+)
+- Laptop logs: TODO describe
+
+## Working together
+
+Branches, pull requests and folder rules: DEV_BRANCH_RULES.md
+
+## Replay, model A and Batch 2 (Rihem)
+
+On CIC-IDS2017. The replay sends the flows to Kafka as if they were live, stage 1 prepares
+25 features per flow, and model A says for every flow if it is an attack, learning while the
+stream runs. Batch 2 names the attack type from the stored flows.
+
+| Part | Reads | Writes | Run |
+|---|---|---|---|
+| Replay | `data/*.csv` | `network.raw` | `python -m collectors.replay_cicids_kafka` (test: `--days tuesday --limit 5000`; speed: `--rate 500`, 0 = as fast as possible) |
+| Stage 1: features | `network.raw` | `network.features` (25 features, label, `flow_key`) | `python -m stream.stage1_features_stream` |
+| Stage 2: model A | `network.features` | `network.predictions-a` (one per flow), `alerts.raw` (one per attacker -> victim pair per minute) | `python -m stream.stage2_model_a_stream` (final run: `--fresh`) |
+| Batch 2: attack type | `psiem-network-flows` (attack flows only) | `models/batch2_attack_types.joblib` | `python -m batch.batch2_attack_types --mode evaluate` / `train` |
+| Dashboard "Model A" | `psiem-network-predictions` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/rihem_model_a.ndjson` |
+
+- Replay: one day at a time, flows in time order, key = `src_ip`. It checks that Kafka received
+  every flow and prints a warning if not ("do not use this run").
+- Stage 1: the rules of `notebooks/rihem_01` to `rihem_03` and `config/features.json`. Drops
+  protocol 0 flows; `is_attack` = 0 for `BENIGN` and "- Attempted". `timestamp` = when the flow
+  entered Kafka (live time), `orig_timestamp` = its time in the dataset.
+- Stage 2: model A = Adaptive Random Forest (River, Gomes et al. 2017), "test-then-train": each
+  flow is predicted first, then learned with its true label. The model and the Kafka position are
+  saved together, so a restart continues where it stopped. `--fresh` starts an empty model and
+  reads `network.features` from the start. Alerts follow Luka's `common/schema.py`, with
+  `label` = `"attack"`.
+- Batch 2: Extra Trees (Geurts et al. 2006), balanced, on the attack flows only, with the 25
+  features; the model comparison is in `notebooks/rihem_05_batch2_attack_types.ipynb`
+  (`--model forest` / `boosting` for the other two). `--source csv` reads the CSVs instead of
+  Elasticsearch.
+- Results, model A: final joint run, scored by Ghada's `batch/evaluate.py` on the 909,057
+  Thursday + Friday flows: accuracy 0.984, 97.7% of attack flows caught, 1.30% false alarms,
+  F1 0.977. Weakest types (share of their flows caught): Botnet 44%, Infiltration 8%,
+  SQL Injection 0%.
+- Results, Batch 2 (`notebooks/rihem_05_batch2_attack_types.ipynb`, last 30% of each day and
+  type, mean of 5 seeds): accuracy 0.977, macro F1 0.883 (0.859 to 0.920); weakest on
+  SQL Injection and Infiltration.
+- Tests: `python -m pytest tests/test_model_a_stream.py tests/test_batch2_attack_types.py` (replay order,
+  stage 1 rules, model A predicts before learning, alert grouping, Batch 2; no Kafka needed).
+- Memory: on an 8 GB laptop, Kafka lost flows when Elasticsearch and Kibana ran during a replay.
+  During the replays, close Kibana and Kafka UI.
+
+## Model B and the network sink (Ghada)
+
+On CIC-IDS2017. Stage 1 summarises how each computer behaves over time, so model B can
+detect attacks made of many small connections (scans, DoS) that look normal one by one.
+
+| Part | Reads | Writes | Run |
+|---|---|---|---|
+| Stage 1: host windows | `network.features` | `network.host-windows` (one summary per computer per 30 s) | `python -m stream.stage1_aggregate` |
+| Sink | `network.features` | Elasticsearch `psiem-network-flows` | `python -m stream.sink_elasticsearch` |
+| Evaluation of models A and B | `network.predictions-a`, `network.predictions-b` | prints the scores | `python -m batch.evaluate` |
+
+- Host windows use the dataset time (`orig_timestamp`); each window is sent once, when all its flows have arrived.
+- The sink stores each flow once, even if it reads it twice.
+- The evaluation runs once at the end of the final run. It scores Thursday + Friday only, on the
+  flows both models answered: accuracy, attacks caught, false alarms, F1, latency, recall per
+  attack type, and detection delay (seconds of dataset time from an attack's first flow to its
+  first flow predicted as attack).
+- Analysis of the windows (why 30 s, normal vs attack windows): `notebooks/ghada_host_windows_analysis.ipynb`.
+- Tested live on 30,000 real flows: all 29,968 flows from Rihem's stage 1 counted and stored, no duplicates.
+
+### Batch 2: training model B
+
+Reads the flows stored in Elasticsearch (`psiem-network-flows`), so the replay, Rihem's stage 1
+and the sink must have run first.
+
+| Command | What it does |
+|---|---|
+| `python -m batch.training --task binary --mode once --until 2017-07-06 --output models/model_b_once.joblib` | the model stage 2 uses: trained on Monday-Wednesday (the flows before Thursday), scored live on Thursday + Friday |
+| `python -m batch.training --task binary --mode evaluate --output models/model_b_binary.joblib` | attack or not: trains on the first 70% of each day and label, tests on the last 30% |
+| `python -m batch.training --task multiclass --mode evaluate --output models/model_b_multiclass.joblib` | which attack: the same split, on attack flows only |
+| `python -m batch.retrain_hourly` | during the run: after each hour of data, trains again on all the stored flows and saves `models/hourly/until-<hour>.joblib` |
+
+- Tested live (100,000 Tuesday + 60,000 Wednesday flows through the replay, Rihem's stage 1 and the
+  sink): the training read every stored flow from Elasticsearch (99.2% of FTP-Patator caught, no
+  false alarm); the hourly retraining saved one model per complete hour; stage 2 (`hourly`) used for
+  each flow only a model from before its hour. Wednesday shows why: DoS Slowloris was missed at
+  12:00 (never seen yet) and 53% caught at 13:00, once the 12:00 flows had been learned.
+- Agreed with Rihem: the flows cleaned by her stage 1, her 25 features and her `is_attack` labels,
+  plus the traffic of the flow's host in the previous 30 s window (`host_*` columns).
+- Model: `RandomForestClassifier(n_estimators=50, max_samples=0.2, min_samples_leaf=5)`, trained
+  on every attack flow and at most 50,000 random normal flows per hour.
+- `--no-host-windows` trains on Rihem's 25 features only, to measure what the host windows add.
+- Results on all five days, first measured from the CSVs (the same flows; test = last 30% of each
+  day and label, 629,527 flows), about 1 minute per model:
+  - attack or not: 99.71% of attacks caught, 0.73% false alarms, F1 0.987. Weak only on very
+    rare or slow attacks: DoS Slowhttptest 70%, Infiltration 10%, Heartbleed and SQL Injection
+    (3 test flows each) missed.
+  - which attack: 87% accuracy; most errors are Portscan and Infiltration - Portscan mixed up
+    (the same kind of traffic).
+
+### Stage 2: model B on the live flows
+
+| Reads | Writes | Run |
+|---|---|---|
+| `network.features`, `network.host-windows` | `network.predictions-b` (one per flow), `alerts.raw` (one per attacker -> victim pair per minute) | `python -m stream.stage2_classify` |
+
+- Uses `models/model_b_once.joblib` (trained on Monday-Wednesday). `$env:STAGE2_VARIANT="hourly"` uses
+  the model retrained every hour instead, reloaded each time a newer one is saved.
+- Predictions have the same fields as model A's, with `model` = `B` and `variant` = `once` / `hourly`.
+- Only the `once` version sends alerts (the `hourly` one writes predictions only), so Luka never
+  gets the same attack twice.
+- Alerts have the same fields as model A's: `alert_id` = `model_b-<src_ip>-<dst_ip>-<minute>`,
+  `timestamp` = start of the minute, `host` = the attacked computer, `count`, `true_label` (for scoring only).
+- Tested live on 100,000 Thursday flows: every flow answered once, none missed; alert counts add up
+  to the predicted attacks, no repeated `alert_id`. The once model catches almost none of Thursday's
+  web attacks (104 flows), because Monday-Wednesday has no web attacks: the hourly model is meant to fix this.
+
+## Anomaly A: LANL host anomaly detection (Hajer)
+
+Finds unusual behaviour of a computer in the LANL logins: per host and 10 s window, an autoencoder ensemble gives a score from 0 to 1. A host with unusual windows in
+2 different hours of one dataset day raises one alert. It says "unusual", not "attack". Details, model, results and the data sample: [docs/anomaly_a.md](docs/anomaly_a.md).
+
+| Part | Reads | Writes | Run |
+|---|---|---|---|
+| Replay | `data/sample/lanl_sample.jsonl.gz` | `lanl.raw` | `python -m collectors.replay_lanl_kafka --speed 100000` |
+| Stage 1: rates and features | `lanl.raw` | `host.rates` (per host and 10 s window) | `python -m stream.stage1_rates` |
+| Stage 2: score | `host.rates` | `host.anomaly-scores-a` (score per window), `alerts.raw` (one per host and day) | `python -m stream.stage2_scores` (needs `data/model_a_final.joblib`) |
+| Sink | `host.anomaly-scores-a` | Elasticsearch `psiem-host-anomaly-scores` | `python -m stream.sink_elasticsearch host.anomaly-scores-a psiem-host-anomaly-scores` |
+| Batch 1: model | `data/raw/auth.txt.gz` | `data/model_a_final.joblib` | `python -m batch.anomaly_a_series`, then `python -m batch.anomaly_a_train` |
+| Dashboard "Anomaly A" | `psiem-host-anomaly-scores` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/hajer_anomaly_a.ndjson` |
+| Alert file for the correlation | | `results/hajer_anomaly_a_final.jsonl` (536 alerts from a real run) | |
