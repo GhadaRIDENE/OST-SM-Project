@@ -13,9 +13,9 @@ model A, model B (once and hourly), sinks and evaluation.
 |---|---|
 | `evaluation_final.txt` | scores, recall per attack type, detection delays, precision |
 | `ghada_model_b_final.jsonl` | model B alerts for Luka: 54 alerts, one per attacker -> victim pair per minute, 178,229 attack flows |
-| `ghada_model_b_final_validation.txt` | Luka's `tools/validate_file.py` output: `good: 54 \| bad: 0` |
+| `ghada_model_b_final_validation.txt` | Luka's `tools/validate_file.py` output: every alert is valid |
 | `model_a_final.jsonl` | model A alerts from `alerts.raw` of the same run: 2,044 alerts, 390,366 attack flows |
-| `model_a_final_validation.txt` | Luka's `tools/validate_file.py` output: `good: 2044 \| bad: 0` |
+| `model_a_final_validation.txt` | Luka's `tools/validate_file.py` output: every alert is valid |
 
 Both alert files keep one alert per `alert_id`: after a restart, a stage sends some alerts again, and the
 last copy written to `alerts.raw` (the complete one) is kept.
