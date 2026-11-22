@@ -13,7 +13,6 @@ def run_batch3():
         subprocess.run([sys.executable, '-m', 'batch.batch3_clustering'], check=False)
     print('--- batch 3 finished ---')
 
-
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--now', action='store_true', help='run once right now')

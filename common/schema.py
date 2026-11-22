@@ -32,6 +32,17 @@ def validate_alert(alert):
         parse_time(alert['timestamp'])
     except Exception:
         return False, 'timestamp format must be 2026-11-03T10:15:30Z'
+
+
+    if 'count' in alert:
+        try:
+            if int(alert['count']) < 1:
+                return False, 'count must be at least 1'
+        except (TypeError, ValueError):
+            return False, 'count must be a whole number'
+    return True, ''
+
+
         if 'count' in alert:
             try:
                 if int(alert['count']) < 1:
@@ -39,6 +50,7 @@ def validate_alert(alert):
             except (TypeError, ValueError):
                 return False, 'count must be a whole number'
     return True, ''
+
 
 def to_iso(epoch_seconds):
     '''Turn seconds since 1970 into text like 2026-11-03T10:15:30Z'''

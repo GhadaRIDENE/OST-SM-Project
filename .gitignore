@@ -11,5 +11,18 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .env
+<<<<<<< HEAD
 .pytest_cache/
 params.json
+=======
+
+.pytest_cache/
+
+# Local LANL datasets
+/data/lanl_sample.jsonl
+/data/redteam_sample.csv
+/data/processed/
+/data/incoming/
+/data/old_sample/
+.pytest_cache/
+>>>>>>> origin/dev
