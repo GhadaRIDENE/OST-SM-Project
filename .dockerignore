@@ -1,9 +1,0 @@
-.venv
-.git
-data
-__pycache__
-*.log
-kibana
-docs
-tools
-tests
