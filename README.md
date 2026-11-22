@@ -48,7 +48,7 @@ stream runs. Batch 2 names the attack type from the stored flows.
 | Replay | `data/*.csv` | `network.raw` | `python -m collectors.replay_cicids_kafka` (test: `--days tuesday --limit 5000`; speed: `--rate 500`, 0 = as fast as possible) |
 | Stage 1: features | `network.raw` | `network.features` (25 features, label, `flow_key`) | `python -m stream.stage1_features_stream` |
 | Stage 2: model A | `network.features` | `network.predictions-a` (one per flow), `alerts.raw` (one per attacker -> victim pair per minute) | `python -m stream.stage2_model_a_stream` (final run: `--fresh`) |
-| Batch 2: attack type | `psiem-network-flows` (attack flows only) | `models/batch2_attack_types.joblib` | `python -m batch.batch2_attack_types --mode evaluate` / `train` / `watch` |
+| Batch 2: attack type | `psiem-network-flows` (attack flows only) | `models/batch2_attack_types.joblib` | `python -m batch.batch2_attack_types --mode evaluate` / `train` |
 | Dashboard "Pipeline 1: model A" | `psiem-network-predictions` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/rihem_model_a.ndjson` |
 
 - Replay: one day at a time, flows in time order, key = `src_ip`. It checks that Kafka received
@@ -64,10 +64,14 @@ stream runs. Batch 2 names the attack type from the stored flows.
 - Batch 2: Extra Trees (Geurts et al. 2006), balanced, on the attack flows only, with the 25
   features; the model comparison is in `notebooks/rihem_05_batch2_attack_types.ipynb`
   (`--model forest` / `boosting` for the other two). `--source csv` reads the CSVs instead of
-  Elasticsearch. During the final run: `--mode watch --cores 2` retrains after each complete hour.
-- Results: Batch 2 names 97.7% of the test attack flows correctly (last 30% of each day and type).
-  Model A, first 49,956 Tuesday flows through Kafka from an empty model: 1,610 of 1,641
-  FTP-Patator flows caught, no false alarm, median latency 4.3 s.
+  Elasticsearch.
+- Results, model A: final joint run, scored by Ghada's `batch/evaluate.py` on the 909,057
+  Thursday + Friday flows: accuracy 0.984, 97.7% of attack flows caught, 1.30% false alarms,
+  F1 0.977. Weakest types (share of their flows caught): Botnet 44%, Infiltration 8%,
+  SQL Injection 0%.
+- Results, Batch 2 (`notebooks/rihem_05_batch2_attack_types.ipynb`, last 30% of each day and
+  type, mean of 5 seeds): accuracy 0.977, macro F1 0.883 (0.859 to 0.920); weakest on
+  SQL Injection and Infiltration.
 - Memory: on an 8 GB laptop, Kafka lost flows when Elasticsearch and Kibana ran during a replay.
   During the replays, close Kibana and Kafka UI.
 
