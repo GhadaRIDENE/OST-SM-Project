@@ -24,6 +24,17 @@
 
 name: psiem
 
+x-psiem-app: &psiem-app
+  build: .
+  image: psiem-app:latest
+  environment:
+    KAFKA_BOOTSTRAP: kafka:19092
+    ES_URL: http://elasticsearch:9200
+  depends_on:
+    - kafka
+    - elasticsearch
+  restart: unless-stopped
+
 services:
   # ---------- Kafka: one broker (KRaft mode, no ZooKeeper) ----------
   kafka:
@@ -168,6 +179,27 @@ services:
       interval: 10s
       timeout: 10s
       retries: 30
+
+  # ---------- Your programs (Luka): stage 1, stage 2, raw sink, batch 3 ----------
+  stage1:
+    <<: *psiem-app
+    container_name: psiem-stage1
+    command: python -m stream.stage1_enrich
+
+  stage2:
+    <<: *psiem-app
+    container_name: psiem-stage2
+    command: python -m stream.stage2_incidents
+
+  raw-sink:
+    <<: *psiem-app
+    container_name: psiem-raw-sink
+    command: python -m stream.raw_sink
+
+  batch3:
+    <<: *psiem-app
+    container_name: psiem-batch3
+    command: python -m batch.run_scheduler --now
 
 volumes:
   kafkadata:

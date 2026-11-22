@@ -31,7 +31,7 @@ def main():
     builder = IncidentBuilder()
     last_save = time.time()
     last_report = time.time()
-    print('stage 2 started: alerts.enriched -> alerts.incidents')
+    print('stage 2 started: alerts-enriched -> incidents')
     print('gap between alerts of one incident (seconds):', builder.gap)
     try:
         while True:

@@ -3,6 +3,7 @@
 Put the corrected CIC-IDS2017 improved CSV files here, one per day:
 `monday.csv`, `tuesday.csv`, `wednesday.csv`, `thursday.csv`, `friday.csv`
 (Rihem's replay reads these names).
+Put the corrected CIC-IDS2017 CSV files here (one per day, Monday to Friday).
 
 Source: https://intrusion-detection.distrinet-research.be/CNS2022/
 
