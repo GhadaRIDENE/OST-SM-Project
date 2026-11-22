@@ -143,6 +143,23 @@ and the sink must have run first.
 - Tested live on 100,000 Thursday flows: every flow answered once, none missed; alert counts add up
   to the predicted attacks, no repeated `alert_id`. The once model catches almost none of Thursday's
   web attacks (104 flows), because Monday-Wednesday has no web attacks: the hourly model is meant to fix this.
+<<<<<<< HEAD
+
+## Anomaly A: LANL host anomaly detection (Hajer)
+
+Finds unusual behaviour of a computer in the LANL logins: per host and 10 s window, an autoencoder ensemble gives a score from 0 to 1. A host with unusual windows in
+2 different hours of one dataset day raises one alert. It says "unusual", not "attack". Details, model, results and the data sample: [docs/anomaly_a.md](docs/anomaly_a.md).
+
+| Part | Reads | Writes | Run |
+|---|---|---|---|
+| Replay | `data/sample/lanl_sample.jsonl.gz` | `lanl.raw` | `python -m collectors.replay_lanl_kafka --speed 100000` |
+| Stage 1: rates and features | `lanl.raw` | `host.rates` (per host and 10 s window) | `python -m stream.stage1_rates` |
+| Stage 2: score | `host.rates` | `host.anomaly-scores-a` (score per window), `alerts.raw` (one per host and day) | `python -m stream.stage2_scores` (needs `data/model_a_final.joblib`) |
+| Sink | `host.anomaly-scores-a` | Elasticsearch `psiem-host-anomaly-scores` | `python -m stream.sink_elasticsearch host.anomaly-scores-a psiem-host-anomaly-scores` |
+| Batch 1: model | `data/raw/auth.txt.gz` | `data/model_a_final.joblib` | `python -m batch.anomaly_a_series`, then `python -m batch.anomaly_a_train` |
+| Dashboard "Anomaly A" | `psiem-host-anomaly-scores` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/hajer_anomaly_a.ndjson` |
+| Alert file for the correlation | | `results/hajer_anomaly_a_final.jsonl` (536 alerts from a real run) | |
+=======
 # PSIEM: Security Information and Event Management, team GHRLS
 
 PSIEM collects logs, detects attacks with four models, groups the alerts into incidents, and shows the results in dashboards. It runs on one laptop, on Kubernetes, and can be rebuilt from the files in this repository with one command.
@@ -254,3 +271,4 @@ The full integration test (day 31) is in NOTES.md, with the result of each check
 
   web attacks (104 flows), because Monday-Wednesday has no web attacks: the hourly model is meant to fix this.
 
+>>>>>>> origin/dev
