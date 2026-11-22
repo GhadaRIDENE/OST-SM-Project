@@ -5,6 +5,12 @@ winlogbeat.event_logs:
     ignore_older: 2h
   - name: Application
     ignore_older: 2h
+  - name: Microsoft-Windows-Windows Defender/Operational
+    event_id: 1116, 1117
+    ignore_older: 2h
+  - name: Microsoft-Windows-Kernel-PnP/Configuration
+    event_id: 400, 410
+    ignore_older: 2h
 
 fields:
   dataset: live

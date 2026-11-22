@@ -1,0 +1,36 @@
+5,156,142 predictions read, 909,057 Thursday + Friday flows answered by every model: A, B-hourly, B-once
+
+Scores
+                flows  accuracy  attacks caught  false alarms     F1  median latency (ms)
+A        909057.0000    0.9835          0.9774        0.0130 0.9771         2444056.0000
+B-hourly 909057.0000    0.9079          0.7458        0.0011 0.8535          794359.0000
+B-once   909057.0000    0.7113          0.1970        0.0000 0.3291          849576.0000 
+
+Recall per attack type
+ model                           A  B-hourly  B-once
+label                                              
+Botnet                     0.4443    0.0000  0.0000
+DDoS                       0.9732    0.9963  0.6757
+Infiltration               0.0833    0.0000  0.0000
+Infiltration - Portscan    0.9804    0.4216  0.0000
+Portscan                   0.9814    0.7463  0.0005
+Web Attack - Brute Force   0.8630    0.0000  0.0000
+Web Attack - SQL Injection 0.0000    0.0769  0.0769
+Web Attack - XSS           0.8889    0.0000  0.0000 
+
+Detection delay (seconds of dataset time, empty = never detected)
+ model                                       A  B-hourly  B-once
+day        label                                               
+2017-07-06 Infiltration                 834.5                  
+           Infiltration - Portscan        0.1    4005.0        
+           Web Attack - Brute Force     372.9                  
+           Web Attack - SQL Injection             287.7   287.7
+           Web Attack - XSS              56.6                  
+2017-07-07 Botnet                      1285.9                  
+           DDoS                           0.0       0.0     0.0
+           Portscan                       0.0       0.0  1113.4
+
+Precision and flagged flows
+  A          precision 0.9768, 327,053 flows flagged, 7,580 false alarms
+  B-hourly   precision 0.9974, 244,395 flows flagged, 627 false alarms
+  B-once     precision 0.9999, 64,385 flows flagged, 8 false alarms

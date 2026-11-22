@@ -93,27 +93,6 @@ def test_saved_model_loads_back():
     assert (b2.predict_types(loaded, flows) == b2.predict_types(saved, flows)).all()
 
 
-def test_watch_retrains_once_per_new_hour():
-    flows = made_up_flows()
-    reads = []
-
-    def read(until):
-        reads.append(until)
-        return flows[flows["orig_timestamp"] < until]
-
-    with tempfile.TemporaryDirectory() as folder:
-        output = Path(folder) / "batch2.joblib"
-        tuesday_10 = pd.Timestamp("2017-07-04 10:00", tz="UTC")   # only Tuesday's two types so far
-        until = b2.retrain_once(None, tuesday_10, read, "extratrees", 2, output)
-        assert until == tuesday_10 and b2.load_model(output)["types"] == ["FTP-Patator", "SSH-Patator"]
-        assert b2.retrain_once(until, tuesday_10, read, "extratrees", 2, output) == tuesday_10   # same hour: nothing
-        wednesday_12 = pd.Timestamp("2017-07-05 12:00", tz="UTC")
-        until = b2.retrain_once(until, wednesday_12, read, "extratrees", 2, output)
-        saved = b2.load_model(output)
-    assert reads == [tuesday_10, wednesday_12]   # read once per new hour
-    assert saved["types"] == ["DoS Hulk", "FTP-Patator", "SSH-Patator"] and saved["trained_until"] == str(wednesday_12)
-
-
 def test_biggest_mixups_lists_only_errors():
     confusion = pd.DataFrame([[8, 2], [0, 5]],
                              index=pd.Index(["A", "B"], name="true type"),

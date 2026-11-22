@@ -3,7 +3,9 @@
 Put the corrected CIC-IDS2017 improved CSV files here, one per day:
 `monday.csv`, `tuesday.csv`, `wednesday.csv`, `thursday.csv`, `friday.csv`
 (Rihem's replay reads these names).
+
 Put the corrected CIC-IDS2017 CSV files here (one per day, Monday to Friday).
+
 
 
 Source: https://intrusion-detection.distrinet-research.be/CNS2022/
@@ -23,3 +25,6 @@ Only Rihem's replay reads these files. Everyone else gets the flows from Kafka:
      retraining train model B from there.
 4. Rihem's Batch 2 (`batch/batch2_attack_types.py`) reads the attack flows from
    `psiem-network-flows` too, to learn the attack types.
+
+   `psiem-network-flows` too, to learn the attack types.
+

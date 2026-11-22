@@ -224,3 +224,41 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 - Measure before and after. A count that doesn't change tells you something is wrong, even if every pod is green.
 - Kafka and Elasticsearch have different memories: Kafka lost its topics on restart, while Elasticsearch kept its data. Recreate the topics after each cold restart.
 - A program needs administrator rights or the right config to see its data, even when it starts without errors.
+
+## Device, malware and software-install collection
+- Winlogbeat also reads the Windows Defender log (events 1116 and 1117: malware found and action taken).
+- It also reads the USB device log (events 400 and 410: device connected and ready).
+- Software installs (11707 and 7045) were already collected.
+- I tested malware with the harmless EICAR test file, and the event reached psiem-raw-logs.
+- The raw sink keeps the event number in event_code, so the searches use event_code. The channel is not a searchable field.
+- Limit: these events are collected but do not yet become alerts.
+
+## Rihem's alerts (model A), corrected
+- Rihem's model A file (rihem_model_a_final.jsonl, 960 alerts) is unfiltered. It comes from her own replay on her laptop, not from the joint final run on Ghada's laptop. The official model A scores are in Ghada's evaluation (Table 1 of the report).
+- Real attacks: 73. False alarms: 887. Botnet - Attempted (18 alerts) counts as normal, as in Ghada's evaluation. 73 + 887 = 960.
+- No filter is applied on Rihem's side. Only stage 1's filter applies to her alerts.
+- The attack types in rihem_batch2_labelled_final.jsonl show the format only. That Batch 2 model was trained on all 5 days, so they are not a score. Her real Batch 2 results are in notebook 05.
+- Lesson: check the source and the rule before writing numbers in the report, so two sections never disagree.
+
+
+## Model B, requirements and the team repository
+- Ghada's model B alerts (54 alerts, grouped one per attacker -> victim pair per minute, with count) validated with bad: 0. 39 come from the days the model was trained on, and 15 from Thursday and Friday, which are the honest test.
+- Her requirements file is the shared one: my list plus matplotlib, river 0.27, joblib and pytest. I adopted it.
+- Her README is the root README of the team repository. I kept my own README in my folder for my submission.
+- Lesson: a pinned version (river==0.27) can break an install on one machine and not another, so the pin belongs to the owner of the library.
+
+
+## Slim's anomaly B file and the integration test
+- Slim's file (anomaly B, real LANL data) had 3958 alerts, one per anomalous host per 60-second window. Validation passed with good: 3958 | bad: 0, and the IDs are unique.
+- I stored it in data/samples and sent it through the pipeline with the file sender.
+- Stage 1 kept all of 3958 alerts (from the counters in its logs). 
+- Slim says detection quality is still being improved, so his scores are preliminary.
+
+## Hajer's anomaly A alerts (final)
+- Hajer's file has 536 alerts on 503 hosts, from a real run of her pipeline (replay, stage 1, stage 2, export) on a LANL sample covering days 11 to 13. It validated with bad: 0.
+- Her alerts are one per host and day, sent when the host has unusual windows in at least 2 different hours of that day. count is the number of those hours, and score is the best score of the day so far.
+- Day 11 has no alerts: it's a warm-up, because every host looks new on the first day.
+- Her timestamps are the send times (21 Nov), not the data times. For the report, I use her file as it is.
+- Quality: the detector finds unusual activity, not confirmed attacks. On the sample, 4 of 6 red-team host-days have an alert, and all 3 attacker hosts that were active appear. Only about 0.75% of the alerts are on red-team activity, so the alerts work best as supporting evidence next to other sources.
+- Lesson: a sample that keeps all attack hosts but only part of the others changes the rates. Check that before comparing with a full dataset.
+- Lesson: the anomaly detector needs a warm-up day, so the first day gives no alerts.

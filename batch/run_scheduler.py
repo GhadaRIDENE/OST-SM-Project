@@ -10,10 +10,8 @@ def run_batch3():
     print('--- batch 3 started ---')
     for day in ['yesterday', 'today']:
         subprocess.run([sys.executable, '-m', 'batch.batch3_daily_stats', '--day', day], check=False)
-
         subprocess.run([sys.executable, '-m', 'batch.batch3_clustering'], check=False)
     print('--- batch 3 finished ---')
-
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
