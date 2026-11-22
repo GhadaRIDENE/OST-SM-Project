@@ -232,15 +232,13 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 - I tested malware with the harmless EICAR test file, and the event reached psiem-raw-logs.
 - The raw sink keeps the event number in event_code, so the searches use event_code. The channel is not a searchable field.
 - Limit: these events are collected but do not yet become alerts.
-## Rihem's alerts (model A) and the filter decision
-- Rihem's final model A run has 960 alerts in the grouped format (one per attacker -> victim pair per minute, with count). Both files validated with bad: 0: rihem_model_a_final.jsonl and rihem_batch2_labelled_final.jsonl.
-- Her labelled file has the same alerts with the real attack type from her Batch 2 model, plus the true label for scoring. The labels are the attack types she expects; her false alarms also get a type, because Batch 2 only knows attack types.
-- Her numbers by true label: 869 BENIGN (false alarms) and 91 real attacks. I checked both with a short script on the labelled file, and they match her message.
-- Her proposed filter: send only alerts with score at least 0.8 and at least 2 flows. It keeps 201 alerts (112 false alarms and 89 real attacks). I checked the rule on the model A file, which has 960 rows.
-- Decision: Rihem filters before sending, so the shared stage 1 stays unchanged for the whole team. The rule drops 2 real attacks (91 to 89), which she records in her README as a known trade-off.
-- Decision on labels: the final run keeps label = "attack", so false alarms stay in "other" and the severity does not change. If the team switches later, attack types go only on alerts she is confident about.
-- Lesson: the same numbers can mean different things. 869 is by true label, while 572 alerts have count = 1 (one flow). Check which measure someone uses before comparing figures.
-- Lesson: count and score separate real attacks from false alarms well, so a filter on count helps the severity more than a filter on score alone.
+
+## Rihem's alerts (model A), corrected
+- Rihem's model A file (rihem_model_a_final.jsonl, 960 alerts) is unfiltered. It comes from her own replay on her laptop, not from the joint final run on Ghada's laptop. The official model A scores are in Ghada's evaluation (Table 1 of the report).
+- Real attacks: 73. False alarms: 887. Botnet - Attempted (18 alerts) counts as normal, as in Ghada's evaluation. 73 + 887 = 960.
+- No filter is applied on Rihem's side. Only stage 1's filter applies to her alerts.
+- The attack types in rihem_batch2_labelled_final.jsonl show the format only. That Batch 2 model was trained on all 5 days, so they are not a score. Her real Batch 2 results are in notebook 05.
+- Lesson: check the source and the rule before writing numbers in the report, so two sections never disagree.
 
 
 ## Model B, requirements and the team repository
@@ -251,9 +249,9 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 
 
 ## Slim's anomaly B file and the integration test
-- Slim's file (anomaly B, real LANL data) had 442 alerts, one per anomalous host per 60-second window. Validation passed with good: 442 | bad: 0, and the IDs are unique.
+- Slim's file (anomaly B, real LANL data) had 3958 alerts, one per anomalous host per 60-second window. Validation passed with good: 3958 | bad: 0, and the IDs are unique.
 - I stored it in data/samples and sent it through the pipeline with the file sender.
-- Stage 1 kept ___ of 442 alerts (from the counters in its logs). The rest were dropped as low score or duplicates, which is the filter working.
+- Stage 1 kept all of 3958 alerts (from the counters in its logs). 
 - Slim says detection quality is still being improved, so his scores are preliminary.
 
 ## Hajer's anomaly A alerts (final)
