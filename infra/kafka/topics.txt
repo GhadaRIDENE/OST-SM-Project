@@ -17,7 +17,7 @@ lanl.raw                  3            # Hajer | LANL replay -> stage 1 Hajer, s
 beats.raw                 3            # Luka  | laptop events from Winlogbeat / Filebeat -> stage 1 Slim, sink Luka
 
 # ---------- Stage outputs: exactly 2 per member (stage 1, stage 2) ----------
-# Rihem: Pipeline 1, model A
+# Rihem: model A
 network.features          3            # Rihem | stage 1 (25 features per flow + backward bytes) -> stage 1 Ghada, stage 2 Rihem, stage 2 Ghada, sink Ghada
 network.predictions-a     3            # Rihem | stage 2 (model A, normal/attack per flow) -> Elasticsearch
 # Ghada: model B
