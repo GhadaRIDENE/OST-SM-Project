@@ -23,6 +23,7 @@
 # limit (mem_limit), so a misbehaving service cannot slow down the whole laptop.
 
 name: psiem
+
 x-psiem-app: &psiem-app
   build: .
   image: psiem-app:latest
@@ -178,7 +179,8 @@ services:
       interval: 10s
       timeout: 10s
       retries: 30
-      
+
+  # ---------- Your programs (Luka): stage 1, stage 2, raw sink, batch 3 ----------
   stage1:
     <<: *psiem-app
     container_name: psiem-stage1
