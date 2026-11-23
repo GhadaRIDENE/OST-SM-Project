@@ -114,7 +114,7 @@ LUKA'S JSONL
 python - <<'PY'
 import json
 
-path = "slim_anomaly_b_final.jsonl"
+path = "results/slim_anomaly_b_final.jsonl"
 
 with open(path) as f:
     lines = f.readlines()

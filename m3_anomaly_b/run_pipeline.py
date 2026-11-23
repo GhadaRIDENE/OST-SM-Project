@@ -18,7 +18,7 @@ STAGES=[
     "m3_anomaly_b.export_alerts",
 ]
 
-OUTPUT=Path("slim_anomaly_b_final.jsonl")
+OUTPUT=Path("results/slim_anomaly_b_final.jsonl")
 
 
 def check_output():
