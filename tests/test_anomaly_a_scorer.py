@@ -6,7 +6,7 @@ import numpy as np
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
-from stream.anomaly_a_scorer import FEATURES, AutoencoderScorer, EwmaScorer, feature_row  # noqa: E402
+from stream.anomaly_a_scorer import FEATURES, AutoencoderScorer, feature_row  # noqa: E402
 from stream.host_windows import COUNTS  # noqa: E402
 
 
@@ -79,14 +79,6 @@ class AutoencoderScorerTest(unittest.TestCase):
         b["autoencoder"]["features"] = FEATURES[:-1]
         with self.assertRaises(ValueError):
             AutoencoderScorer(b)
-
-
-class EwmaScorerTest(unittest.TestCase):
-    def test_no_score_in_warmup_then_score(self):
-        s = EwmaScorer(warmup=3)
-        out = [s.score_many([rec(count=10)])[0] for _ in range(5)]
-        self.assertTrue(all(o is None for o in out[:3]))
-        self.assertIsNotNone(out[4])
 
 
 if __name__ == "__main__":

@@ -10,14 +10,11 @@ AutoencoderScorer: the autoencoder ensemble trained in batch/anomaly_a_train.py 
            the tail: 0.999 = among the most unusual 0.1% of training windows, 0.9999 = 0.01%.
   The bundle also holds alert_score, the threshold chosen on a validation period, and warmup_s: while a stream
   is younger than that (dataset time since its first window) every host looks new, so stage 2 sends no alerts.
-
-EwmaScorer: the simple running-average baseline (anomaly_a_ewma.py), needs no trained model.
 """
 import math
 
 import numpy as np
 
-from stream.anomaly_a_ewma import RateDetector
 from stream.host_windows import COUNTS
 
 LOG_FEATURES = ["count", "distinct_dst", "new_dst", "windows_since_last", "windows_seen",
@@ -64,14 +61,3 @@ class AutoencoderScorer:
             out[i] = {"error": round(float(e), 4), "score": round(float(p), 6)}
         return out
 
-
-class EwmaScorer:
-    name = "ewma"
-    default_alert_score = 0.5
-    warmup_s = 0
-
-    def __init__(self, warmup=30):
-        self.det = RateDetector(warmup=warmup)
-
-    def score_many(self, records):
-        return [self.det.score(r["host"], r["role"], r["count"]) for r in records]
