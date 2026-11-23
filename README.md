@@ -1,14 +1,45 @@
-# T9 PSIEM: Personal SIEM
+# T9 PSIEM: Personal SIEM (team GHRLS)
 
 A small SIEM for personal devices. Two public security datasets are replayed into the
 system as if they were live. Events flow through Kafka, stream stages process them in
 Python, results are stored in Elasticsearch and shown in Kibana. Batch jobs (sktime,
 scikit-learn) train models on the stored history.
 
+PSIEM collects logs, detects attacks with four models, groups the alerts into incidents, and shows the results in dashboards. It runs on one laptop, on Kubernetes, and can be rebuilt from the files in this repository with one command.
+
+## Contents
+
+1. Architecture
+2. Team
+3. Quick start
+4. Data
+5. Working together
+6. Components: Rihem (model A), Ghada (model B), Hajer (anomaly A), Slim (anomaly B), Luka (filter, incidents, batch 3)
+7. Run on Kubernetes
+8. Test results, limits and what we learned
+
 ## Architecture
 
 Data sources -> Kafka -> stream processing (Python) -> Elasticsearch -> Kibana,
 plus batch processing on the data stored in Elasticsearch.
+
+1. **Collect:** laptop logs (Winlogbeat) and two replayed datasets (CIC-IDS2017 network traffic and LANL logins) go into Kafka.
+2. **Detect:** four detectors (model A, model B, anomaly A, anomaly B) send alerts to one topic, `alerts.raw`.
+3. **Filter and enrich (Luka):** stage 1 drops invalid, benign, low-score and duplicate alerts, then adds an attack family, base points and a severity.
+4. **Correlate (Luka):** stage 2 groups alerts from the same host into incidents, and gives each one a severity from 0 to 100.
+5. **Store and show:** every event and alert is saved in Elasticsearch, and Kibana shows the dashboards.
+6. **Batch:** a nightly job at 00:10 computes daily statistics and clusters the attack patterns with KMeans.
+
+## Team
+
+- Luka: stage 1 (filter and enrichment), stage 2 (incidents and severity), batch 3 (statistics, clustering), laptop collection, Kubernetes deployment and this README.
+- Rihem: model A and Batch 2 (labelled attack types), CIC-IDS2017 replay.
+- Ghada: model B.
+- Hajer: LANL replay, anomaly A.
+- Slim: anomaly B.
+
+Topics, indexes and message formats per member are in infra/README.md and
+infra/kafka/topics.txt.
 
 ## Quick start
 
@@ -18,11 +49,6 @@ plus batch processing on the data stored in Elasticsearch.
 
 Start only what you need, see infra/README.md. Run code from the project folder:
 `python -m stream.<file>`.
-
-## Who does what
-
-Topics, indexes and message formats per member are in infra/README.md and
-infra/kafka/topics.txt.
 
 ## Data
 
@@ -37,7 +63,9 @@ Datasets are not in git. Put them in `data/` (ignored by git).
 
 Branches, pull requests and folder rules: DEV_BRANCH_RULES.md
 
-## Replay, model A and Batch 2 (Rihem)
+## Components
+
+### Rihem: replay, model A and Batch 2
 
 On CIC-IDS2017. The replay sends the flows to Kafka as if they were live, stage 1 prepares
 25 features per flow, and model A says for every flow if it is an attack, learning while the
@@ -77,7 +105,7 @@ stream runs. Batch 2 names the attack type from the stored flows.
 - Memory: on an 8 GB laptop, Kafka lost flows when Elasticsearch and Kibana ran during a replay.
   During the replays, close Kibana and Kafka UI.
 
-## Model B and the network sink (Ghada)
+### Ghada: model B and the network sink
 
 On CIC-IDS2017. Stage 1 summarises how each computer behaves over time, so model B can
 detect attacks made of many small connections (scans, DoS) that look normal one by one.
@@ -97,7 +125,7 @@ detect attacks made of many small connections (scans, DoS) that look normal one 
 - Analysis of the windows (why 30 s, normal vs attack windows): `notebooks/ghada_host_windows_analysis.ipynb`.
 - Tested live on 30,000 real flows: all 29,968 flows from Rihem's stage 1 counted and stored, no duplicates.
 
-### Batch 2: training model B
+#### Batch 2: training model B
 
 Reads the flows stored in Elasticsearch (`psiem-network-flows`), so the replay, Rihem's stage 1
 and the sink must have run first.
@@ -127,7 +155,7 @@ and the sink must have run first.
   - which attack: 87% accuracy; most errors are Portscan and Infiltration - Portscan mixed up
     (the same kind of traffic).
 
-### Stage 2: model B on the live flows
+#### Stage 2: model B on the live flows
 
 | Reads | Writes | Run |
 |---|---|---|
@@ -144,10 +172,11 @@ and the sink must have run first.
   to the predicted attacks, no repeated `alert_id`. The once model catches almost none of Thursday's
   web attacks (104 flows), because Monday-Wednesday has no web attacks: the hourly model is meant to fix this.
 
-## Anomaly A: LANL host anomaly detection (Hajer)
+### Hajer: anomaly A, LANL host anomaly detection
 
 Finds unusual behaviour of a computer in the LANL logins: per host and 10 s window, an autoencoder ensemble gives a score from 0 to 1. A host with unusual windows in
 2 different hours of one dataset day raises one alert. It says "unusual", not "attack".
+
 | Part | Reads | Writes | Run |
 |---|---|---|---|
 | Replay | `data/sample/lanl_sample.jsonl.gz` | `lanl.raw` | `python -m collectors.replay_lanl_kafka --speed 100000` |
@@ -158,20 +187,48 @@ Finds unusual behaviour of a computer in the LANL logins: per host and 10 s wind
 | Dashboard "Anomaly A" | `psiem-host-anomaly-scores` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/hajer_anomaly_a.ndjson` |
 | Alert file for the correlation | | `results/hajer_anomaly_a_final.jsonl` (536 alerts from a real run) | |
 
-# PSIEM: Security Information and Event Management, team GHRLS
+### Slim: anomaly B
 
-PSIEM collects logs, detects attacks with four models, groups the alerts into incidents, and shows the results in dashboards. It runs on one laptop, on Kubernetes, and can be rebuilt from the files in this repository with one command.
+On LANL. Code in `m3_anomaly_b/`, dashboard `dashboards/slim_anomaly_b.ndjson`, alert file `results/slim_anomaly_b_final.jsonl`. TODO (Slim): add the table of parts and run commands, like the other members.
 
-## What it does, in short
+### Luka: filter, incidents and batch 3
 
-1. **Collect:** laptop logs (Winlogbeat) and two replayed datasets (CIC-IDS2017 network traffic and LANL logins) go into Kafka.
-2. **Detect:** four detectors (model A, model B, anomaly A, anomaly B) send alerts to one topic, `alerts.raw`.
-3. **Filter and enrich (my part):** stage 1 drops invalid, benign, low-score and duplicate alerts, then adds an attack family, base points and a severity.
-4. **Correlate (my part):** stage 2 groups alerts from the same host into incidents, and gives each one a severity from 0 to 100.
-5. **Store and show:** every event and alert is saved in Elasticsearch, and Kibana shows the dashboards.
-6. **Batch:** a nightly job at 00:10 computes daily statistics and clusters the attack patterns with KMeans.
+#### Data contract
 
-## How to run (Kubernetes)
+Every alert is one line of JSON, on the topic `alerts.raw`.
+
+| Field | Meaning |
+|-------|---------|
+| `alert_id` | unique id, used to remove duplicates |
+| `timestamp` | when the event happened, UTC, like `2026-11-03T10:15:30Z` |
+| `source_stage` | `model_a`, `model_b`, `anomaly_a` or `anomaly_b` |
+| `dataset` | `live`, `cicids2017` or `lanl` |
+| `host` | the computer the alert is about |
+| `label` | the attack name, or `attack` when the type is unknown |
+| `score` | how confident the detector is, from 0 to 1 |
+| `count` | optional: the number of flows in that minute (default 1) |
+
+#### Rules
+
+- **Filter (stage 1):** drop the alert if it breaks the format, is labelled BENIGN, has a score below 0.5, or repeats an `alert_id` already seen (the newest 20,000 ids are remembered).
+- **Enrichment:** `base_points` = score × 60 + family weight (5 to 30) + 10 if an outside source attacks an inside destination, capped at 100.
+- **Severity:** low below 40, medium 40 to 59, high 60 to 79, critical 80 and above.
+- **Incidents (stage 2):** alerts from the same host join one incident, and a new one starts after 300 seconds of quiet. An incident's `severity_points` = half of its worst alert's points + up to 20 for the number of alerts + up to 20 for the detectors that agree + 10 for several attack families, capped at 100.
+
+#### Batch jobs
+
+- **Daily statistics:** counts alerts per day by label, source, family, severity, host, dataset and hour. Running it again gives the same result.
+- **Clustering:** KMeans groups the alerts. The number of groups is chosen with the silhouette score, from 2 to 8.
+- **Schedule:** the CronJob runs both every night at 00:10 (Europe/Budapest). You can run it by hand with `kubectl create job --from=cronjob/batch3-daily NAME`.
+
+#### Dashboards
+
+- **PSIEM - Daily Statistics:** total alerts, alerts per day by severity, alerts by attack family, top hosts, incidents per day, and alerts by hour.
+- **PSIEM - Correlation and Patterns:** a heat map of hosts against attack families, a heat map of detectors against attack families, incidents over time, the top incidents, alert clusters, and cluster content by label.
+
+Screenshots are in `docs/screenshots`.
+
+## Run on Kubernetes
 
 Requirements: Docker Desktop with Kubernetes enabled (Kubeadm), and Python 3.11 or newer.
 
@@ -195,7 +252,7 @@ Start your laptop tools only when you need them:
 - **Winlogbeat** (live laptop logs): must be started from an administrator PowerShell, because it reads the Security log.
 - **Filebeat** (replayed logs): reads the replay file and sends it to Kafka.
 
-## Kubernetes files (folder `k8s/`)
+### Kubernetes files (folder `k8s/`)
 
 - `00-namespace.yaml`: the room called `psiem`
 - `10-kafka.yaml`: Kafka, with a Service for the cluster and a LoadBalancer for the laptop
@@ -206,50 +263,13 @@ Start your laptop tools only when you need them:
 - `60-batch3-cronjob.yaml`: the nightly batch job
 - `k8s_up.py`: starts everything in two phases (infrastructure first, programs second)
 
-## Data contract
+## Test results, limits and what we learned
 
-Every alert is one line of JSON, on the topic `alerts.raw`.
-
-| Field | Meaning |
-|-------|---------|
-| `alert_id` | unique id, used to remove duplicates |
-| `timestamp` | when the event happened, UTC, like `2026-11-03T10:15:30Z` |
-| `source_stage` | `model_a`, `model_b`, `anomaly_a` or `anomaly_b` |
-| `dataset` | `live`, `cicids2017` or `lanl` |
-| `host` | the computer the alert is about |
-| `label` | the attack name, or `attack` when the type is unknown |
-| `score` | how confident the detector is, from 0 to 1 |
-| `count` | optional: the number of flows in that minute (default 1) |
-
-## Rules
-
-- **Filter (stage 1):** drop the alert if it breaks the format, is labelled BENIGN, has a score below 0.5, or repeats an `alert_id` already seen (the newest 20,000 ids are remembered).
-- **Enrichment:** `base_points` = score × 60 + family weight (5 to 30) + 10 if an outside source attacks an inside destination, capped at 100.
-- **Severity:** low below 40, medium 40 to 59, high 60 to 79, critical 80 and above.
-- **Incidents (stage 2):** alerts from the same host join one incident, and a new one starts after 300 seconds of quiet. An incident's `severity_points` = half of its worst alert's points + up to 20 for the number of alerts + up to 20 for the detectors that agree + 10 for several attack families, capped at 100.
-
-## Batch jobs
-
-- **Daily statistics:** counts alerts per day by label, source, family, severity, host, dataset and hour. Running it again gives the same result.
-- **Clustering:** KMeans groups the alerts. The number of groups is chosen with the silhouette score, from 2 to 8.
-- **Schedule:** the CronJob runs both every night at 00:10 (Europe/Budapest). You can run it by hand with `kubectl create job --from=cronjob/batch3-daily NAME`.
-
-## Dashboards
-
-- **PSIEM - Daily Statistics:** total alerts, alerts per day by severity, alerts by attack family, top hosts, incidents per day, and alerts by hour.
-- **PSIEM - Correlation and Patterns:** a heat map of hosts against attack families, a heat map of detectors against attack families, incidents over time, the top incidents, alert clusters, and cluster content by label.
-
-Screenshots are in `docs/screenshots`.
-
-## Test results
+### Test results
 
 The full integration test (day 31) is in NOTES.md, with the result of each check. Checks 1 to 4 and 6 to 8 pass. Check 5 (duplicate removal) was not measured before and after. Check 9 (recovery after a restart) fails: the count of alerts did not grow after the restart, and this is still under investigation.
 
-## What I learned
-
-(Write three to five sentences in your own words: the difference between stream and batch processing, why Kafka sits in the middle of the system, and what Kubernetes adds compared with Docker Compose.)
-
-## Known limits
+### Known limits
 
 - Kafka keeps no data on a disk in this setup, so restarting its pod clears the topics. Recreate them after a restart.
 - One node and no passwords: this is a school project, not a secure product.
@@ -259,12 +279,6 @@ The full integration test (day 31) is in NOTES.md, with the result of each check
 - Only the laptop's Kubernetes is used. Teammates cannot reach it, so the team's shared setup is the Docker Compose file.
 - Model B and the anomaly detectors are trained on the replayed data, so their results show the pipeline working, not their real accuracy.
 
-## Team
+### What I learned
 
-- Luka: stage 1 (filter and enrichment), stage 2 (incidents and severity), batch 3 (statistics, clustering), laptop collection, Kubernetes deployment and this README.
-- Rihem: model A and Batch 2 (labelled attack types), CIC-IDS2017 replay.
-- Ghada: model B.
-- Hajer: LANL replay, anomaly A.
-- Slim: anomaly B.
-
-  web attacks (104 flows), because Monday-Wednesday has no web attacks: the hourly model is meant to fix this.
+(Write three to five sentences in your own words: the difference between stream and batch processing, why Kafka sits in the middle of the system, and what Kubernetes adds compared with Docker Compose.)

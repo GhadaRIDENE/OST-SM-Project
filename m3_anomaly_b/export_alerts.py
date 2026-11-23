@@ -6,7 +6,7 @@ import pandas as pd
 """Export Model B baseline alerts for integration testing."""
 
 INPUT=Path("data/processed/slim_model_b_scored.csv")
-OUTPUT=Path("slim_anomaly_b_final.jsonl")
+OUTPUT=Path("results/slim_anomaly_b_final.jsonl")
 
 
 def main():
