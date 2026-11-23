@@ -1,18 +1,18 @@
 """Stage 2: score every closed window of host.rates, host.rates -> host.anomaly-scores-a (+ alerts.raw).
 
-Scorer (env SCORER): "autoencoder" (default, the ensemble trained in batch/anomaly_a_train.py, loaded from
-MODEL_PATH, default data/model_a_final.joblib) or "ewma" (running-average baseline, no model file).
+Scorer: the autoencoder ensemble trained in batch/anomaly_a_train.py, loaded from MODEL_PATH
+(default data/model_a_final.joblib).
 The autoencoder scores the "src" windows that carry the model features (see host_windows.py), so
 host.rates must have been written by the current stage 1.
 
 host.anomaly-scores-a message, key = host:
   timestamp       when stage 2 wrote it (processing time, team format)
   orig_timestamp  start of the window (dataset time as ISO)
-  dataset, model ("A"), method ("autoencoder" / "ewma"), window_start, host, role, count
+  dataset, model ("A"), method ("autoencoder"), window_start, host, role, count
   score           0..1, higher = more unusual (autoencoder: share of training windows with a smaller
-                  error, fine in the tail: 0.9999 = most unusual 0.01%; ewma: see anomaly_a_ewma.py)
+                  error, fine in the tail: 0.9999 = most unusual 0.01%)
   anomaly         true when score >= ALERT_SCORE
-  autoencoder adds `error`; ewma adds `expected` and `z`
+  error           the ensemble rebuild error
 
 Windows with anomaly=true (score >= ALERT_SCORE) feed the alerter (alerting.py): one alert per host and day
 goes to alerts.raw, in the team alert format (alert_id, timestamp, source_stage "anomaly_a", dataset, host,
@@ -21,7 +21,7 @@ score = best score of the day so far, count = number of such hours at that momen
 No alerts are sent in the first WARMUP_S seconds of dataset time of the stream (env WARMUP_S, default from the
 model: one day), because every host looks new then; scores are still written.
 Provisional records (final=false) are skipped: the final record for that window replaces them.
-Env ALERT_SCORE sets the alert threshold (default: the one saved with the model; ewma 0.5); a value
+Env ALERT_SCORE sets the alert threshold (default: the one saved with the model); a value
 above 1 writes scores only and no alerts.
 """
 import os
@@ -33,21 +33,12 @@ import joblib
 
 from common.lanl_settings import (ALERTS_TOPIC, DATASET, MODEL_PATH, RATES_TOPIC, SCORES_TOPIC, STAGE2_GROUP,  # noqa: E402
                     consumer, iso, producer)
-from stream.anomaly_a_scorer import AutoencoderScorer, EwmaScorer  # noqa: E402
+from stream.anomaly_a_scorer import AutoencoderScorer  # noqa: E402
 from stream.anomaly_a_alerting import HostDayAlerter  # noqa: E402
 
 
-def make_scorer():
-    name = os.getenv("SCORER", "autoencoder")
-    if name == "ewma":
-        return EwmaScorer(warmup=int(os.getenv("WARMUP_WINDOWS", "30")))
-    if name == "autoencoder":
-        return AutoencoderScorer(joblib.load(MODEL_PATH))
-    raise SystemExit(f"unknown SCORER {name!r}: use autoencoder or ewma")
-
-
 def main():
-    scorer = make_scorer()
+    scorer = AutoencoderScorer(joblib.load(MODEL_PATH))
     alert_score = float(os.getenv("ALERT_SCORE", scorer.default_alert_score))
     cons, prod = consumer(RATES_TOPIC, STAGE2_GROUP), producer()
     seen = scored = alerts = 0

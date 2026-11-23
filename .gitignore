@@ -11,12 +11,9 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .env
-<<<<<<< HEAD
-.pytest_cache/
-params.json
-=======
 
 .pytest_cache/
+params.json
 
 # Local LANL datasets
 /data/lanl_sample.jsonl
@@ -24,5 +21,3 @@ params.json
 /data/processed/
 /data/incoming/
 /data/old_sample/
-.pytest_cache/
->>>>>>> origin/dev
