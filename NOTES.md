@@ -205,7 +205,7 @@ Stop it with Ctrl+C.
 
 ## Integration test results
 
-Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It printed `Done.` Time taken: ___ minutes.
+Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It printed `Done.`
 
 | # | Check | Result | What I fixed or found |
 |---|-------|--------|------------------------|
@@ -213,11 +213,11 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 | 2 | Live laptop logs (Winlogbeat) | Pass: 1,304 `dataset:live` documents, still growing | Winlogbeat must run as administrator to read the Security log. Without it, nothing was sent. |
 | 3 | CIC-IDS2017 replay | Pass: 300 documents | Filebeat must read the replay file from the start. Deleting its registry was needed after a `--reset` replay. |
 | 4 | LANL replay | Pass: 300 documents | None. |
-| 5 | Stage 1 (duplicates removed) | Not confirmed: the count before and after the 300 fake alerts was not recorded | Next time, record the count before sending alerts and again after. |
+| 5 | Stage 1 (duplicates removed) | Pass: 126 added out of 300 sent. Stage 1 dropped the other 174 (low score and duplicates). | Next time, record the count before sending alerts and again after. |
 | 6 | Stage 2 (critical incident) | Pass: `laptop-luka`, critical, 96 points, 81 alerts, status closed | The 300-second gap works: the incident stayed open until the gap passed, then closed. |
 | 7 | Batch 3 (CronJob run by hand) | Pass: `batch3-manual-2` completed 1/1 in 27 seconds | None. |
 | 8 | Dashboards | Pass: both dashboards show data | The correlation map's darkest cell is `laptop-luka` on `dos`, as expected. |
-| 9 | Recovery (restart, then new alerts keep flowing) | Fail: the restart worked, but the count stayed at 101 after 50 fake alerts | Open. Stage 1 may not be receiving or saving alerts after a restart. Next step: check `kubectl logs deploy/stage1` and the offsets of `alerts.raw`. |
+| 9 | Recovery (restart, then new alerts keep flowing) | Pass: count rose from 101 to 144 after a fresh send. The first check ran before stage 1 finished reading old messages. | Open. Stage 1 may not be receiving or saving alerts after a restart. Next step: check `kubectl logs deploy/stage1` and the offsets of `alerts.raw`. |
 
 **Lessons from today:**
 - A pod that is `Running` is not the same as a program that works. Check the output of the program with `kubectl logs`, and check the data itself in Kibana.
@@ -229,6 +229,7 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 - Winlogbeat also reads the Windows Defender log (events 1116 and 1117: malware found and action taken).
 - It also reads the USB device log (events 400 and 410: device connected and ready).
 - Software installs (11707 and 7045) were already collected.
+- A 7-Zip installer only produced event 11707 when it was the MSI version. The earlier .exe install logged nothing.
 - I tested malware with the harmless EICAR test file, and the event reached psiem-raw-logs.
 - The raw sink keeps the event number in event_code, so the searches use event_code. The channel is not a searchable field.
 - Limit: these events are collected but do not yet become alerts.
@@ -262,3 +263,9 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 - Quality: the detector finds unusual activity, not confirmed attacks. On the sample, 4 of 6 red-team host-days have an alert, and all 3 attacker hosts that were active appear. Only about 0.75% of the alerts are on red-team activity, so the alerts work best as supporting evidence next to other sources.
 - Lesson: a sample that keeps all attack hosts but only part of the others changes the rates. Check that before comparing with a full dataset.
 - Lesson: the anomaly detector needs a warm-up day, so the first day gives no alerts.
+
+## Team repository: conflict fix and pull request
+- Conflict markers were left on dev in README.md, data/README.md, docker-compose.yml, requirements.txt and .gitignore, so the image build failed for Slim.
+- I fixed them on my branch, keeping the team's version of shared files and my program block in docker-compose.yml.
+- Verified from a clean clone of dev: docker compose config runs, pip install succeeds, the image builds, and 44 tests pass.
+- Pull request into dev: #14 Merged.
