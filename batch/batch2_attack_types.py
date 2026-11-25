@@ -1,7 +1,8 @@
 """Batch 2 (Rihem): names the attack type of a flow (fine-grained classification).
 
 Model A (stage 2) only says normal / attack. This job trains a model that names the attack type
-(`FTP-Patator`, `DoS Hulk`, ...), so stage 2 can put it in the alert `label`.
+(`FTP-Patator`, `DoS Hulk`, ...) of a group of attack flows. In the final run the alert `label`
+stayed "attack" (team decision), so the types are not sent live.
 
 - Model (notebook rihem_05): Extra Trees (Geurts, Ernst & Wehenkel 2006, "Extremely randomized
   trees"), balanced: the best accuracy of the models tested, the same results with any
@@ -21,8 +22,7 @@ Model A (stage 2) only says normal / attack. This job trains a model that names 
     python -m batch.batch2_attack_types --mode train --until 2017-07-06 # only the flows before Thursday
     python -m batch.batch2_attack_types --mode evaluate --source csv    # the same from the CSVs
     ... --model forest                                                  # another model (forest or boosting)
-    ... --cores 2                                                       # final run: leave CPU for the stream stages
-    python -m batch.batch2_attack_types --mode watch --cores 2          # final run: retrain after every complete hour
+    ... --cores 2                                                       # leave CPU for the stream stages
 
 A type can only be named once the job has trained on it, and each attack type appears on one day
 only: retrain after each day is stored.
@@ -186,54 +186,11 @@ def load_model(path: Path = MODEL_FILE) -> dict:
     return joblib.load(path)
 
 
-# ---------- final run: retrain after every complete hour of dataset time ----------
-def retrain_once(trained_until, newest_complete_hour, read, kind, cores, output):
-    """Retrain if a new hour is complete. Returns the hour the saved model now covers."""
-    if newest_complete_hour is None or (trained_until is not None and newest_complete_hour <= trained_until):
-        return trained_until
-    flows = read(newest_complete_hour)   # all attack flows before that hour
-    if flows.empty or flows["label"].nunique() < 2:
-        print(f"Until {newest_complete_hour}: {len(flows):,} attack flows, not two types yet", flush=True)
-        return newest_complete_hour
-    start = time.perf_counter()
-    saved = train(flows, kind, cores)
-    saved["trained_until"] = str(newest_complete_hour)
-    save_model(saved, output)
-    print(f"Until {newest_complete_hour}: trained on {len(flows):,} attack flows, {len(saved['types'])} types, "
-          f"in {time.perf_counter() - start:.0f}s -> {output}", flush=True)
-    return newest_complete_hour
-
-
-def watch(kind: str, cores: int | None, output: Path, poll_seconds: int = 10) -> None:
-    """During the final run: after each complete hour of dataset time stored in Elasticsearch,
-    retrain on all attack flows before it. Uses Ghada's helpers, so both retrainings agree on when
-    an hour is complete (1 min after its end)."""
-    from elasticsearch import Elasticsearch
-
-    try:
-        from batch.retrain_hourly import complete_until, newest_flow_time
-    except ImportError:
-        raise SystemExit("--watch needs Ghada's batch/retrain_hourly.py (in dev with her PR).")
-    es = Elasticsearch(config.ES_URL)
-    es.info()
-    trained_until = None
-    print(f"Batch 2 retraining every hour ({kind}, cores: {cores or 'all'}). Ctrl+C to stop.", flush=True)
-    try:
-        while True:
-            newest = newest_flow_time(es)
-            hour = complete_until(newest) if newest is not None else None
-            trained_until = retrain_once(trained_until, hour, load_from_elasticsearch, kind, cores, output)
-            time.sleep(poll_seconds)
-    except KeyboardInterrupt:
-        print("Stopped (Ctrl+C).")
-
-
 # ---------- command line ----------
 def main() -> None:
     parser = argparse.ArgumentParser(description="Batch 2: train the attack type classifier.")
-    parser.add_argument("--mode", choices=("evaluate", "train", "watch"), required=True,
-                        help="evaluate: 70/30 split, print the scores; train: train on everything, save the model; "
-                             "watch: final run, retrain after every complete hour stored in Elasticsearch")
+    parser.add_argument("--mode", choices=("evaluate", "train"), required=True,
+                        help="evaluate: 70/30 split, print the scores; train: train on everything, save the model")
     parser.add_argument("--source", choices=("elasticsearch", "csv"), default="elasticsearch",
                         help="where to read the attack flows (default: elasticsearch, psiem-network-flows)")
     parser.add_argument("--until", help="only the flows before this dataset time, e.g. 2017-07-06 (Thursday)")
@@ -242,10 +199,6 @@ def main() -> None:
     parser.add_argument("--cores", type=int, help="CPU cores the training may use (default: all)")
     parser.add_argument("--output", default=str(MODEL_FILE), help="where to save the model (train mode)")
     args = parser.parse_args()
-
-    if args.mode == "watch":
-        watch(args.model, args.cores, Path(args.output))
-        return
 
     until = pd.Timestamp(args.until, tz="UTC") if args.until else None
     flows = load_from_elasticsearch(until) if args.source == "elasticsearch" else load_from_csv(until)

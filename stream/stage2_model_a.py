@@ -180,7 +180,7 @@ class ModelA:
                 "source_stage": SOURCE_STAGE,
                 "dataset": result["dataset"],
                 "host": message["dst_ip"],                 # the attacked machine: Luka groups incidents per host
-                "label": "attack",                         # model A only says normal / attack (type: Batch 2, later)
+                "label": "attack",                         # model A only says normal / attack (team decision: no type live)
                 "score": result["probability"],            # becomes the highest score of the group
                 "src_ip": message["src_ip"],
                 "dst_ip": message["dst_ip"],
