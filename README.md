@@ -187,9 +187,79 @@ Finds unusual behaviour of a computer in the LANL logins: per host and 10 s wind
 | Dashboard "Anomaly A" | `psiem-host-anomaly-scores` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/hajer_anomaly_a.ndjson` |
 | Alert file for the correlation | | `results/hajer_anomaly_a_final.jsonl` (536 alerts from a real run) | |
 
+
 ### Slim: anomaly B
 
-On LANL. Code in `m3_anomaly_b/`, dashboard `dashboards/slim_anomaly_b.ndjson`, alert file `results/slim_anomaly_b_final.jsonl`. TODO (Slim): add the table of parts and run commands, like the other members.
+On LANL. Anomaly B detects unusual authentication activity by counting previously unseen destination hosts in 60-second host windows. The model uses the sktime NaiveForecaster (mean strategy) and historical calibration errors to assign anomaly scores.
+
+| Part | Reads | Writes | Run |
+|---|---|---|---|
+| Replay | `data/lanl_sample.jsonl` | `lanl.raw` | `python -m collectors.replay_lanl_jsonl_kafka --input data/lanl_sample.jsonl --topic lanl.raw` |
+| Stage 1: host normalization | `lanl.raw` | `host.events` | `python -m stream.stage_host_normalization` |
+| Stage 2: anomaly B | `host.events` | `alerts.raw` | `python -m stream.stage2_anomaly_b` |
+| Batch pipeline | `data/lanl_sample.jsonl`, `data/redteam_sample.csv` | Host-minute features, trained model, JSONL alerts | `python -m m3_anomaly_b.run_pipeline` |
+| Tests | Python modules | Test results | `python -m pytest -q tests/test_host_normalization.py tests/test_stage2_anomaly_b.py` |
+| Dashboard "Anomaly B" | Elasticsearch `slim-anomaly-b-alerts` | Kibana dashboard | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/slim_anomaly_b.ndjson` |
+
+#### How to run
+
+Run all commands from the project root. Install dependencies first:
+
+```bash
+pip install -r requirements.txt
+```
+
+For offline training and evaluation:
+
+```bash
+python -m m3_anomaly_b.run_pipeline
+```
+
+The batch pipeline prepares host-minute windows, calculates first-seen destination counts, trains the sktime baseline and exports anomaly alerts. The trained parameters are stored in `m3_anomaly_b/artifacts/slim_anomaly_b_model.npz`.
+
+Validate the exported alerts:
+
+```bash
+python -m tools.validate_file slim_anomaly_b_final.jsonl
+```
+
+For streaming, start the Kafka infrastructure and ensure the topics `lanl.raw`, `host.events`, and `alerts.raw` exist.
+
+Open three separate terminals and run:
+
+Terminal 1 - Stage 1:
+
+```bash
+python -m stream.stage_host_normalization
+```
+
+Terminal 2 - Stage 2:
+
+```bash
+python -m stream.stage2_anomaly_b
+```
+
+Terminal 3 - LANL replay:
+
+```bash
+python -m collectors.replay_lanl_jsonl_kafka --input data/lanl_sample.jsonl --topic lanl.raw
+```
+
+Start the consumers before starting the replay. Stage 2 requires the saved model artifact. The detector uses the original LANL event time for host-minute windows and keeps first-seen host-destination pairs in memory.
+
+#### Results and limitations
+
+- 15,730,020 LANL authentication events processed offline.
+- 3,958 schema-valid anomaly alerts.
+- 53 of 290 known RedTeam records detected.
+- 23 of 198 RedTeam host-minute windows detected (11.62% recall).
+- 2 of 3 RedTeam source hosts detected.
+- 49 repository tests passed on the tested development version.
+- An isolated Kafka end-to-end smoke test successfully produced a valid anomaly alert.
+- The model uses a simple mean forecasting baseline, and the streaming detector depends on in-memory novelty state and chronological events.
+
+The Kibana dashboard was created using an offline import of the validated alerts into Elasticsearch. Importing the dashboard definition alone does not import the alert data.
+
 
 ### Luka: filter, incidents and batch 3
 

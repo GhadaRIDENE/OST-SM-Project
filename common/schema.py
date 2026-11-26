@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-SOURCE_STAGES = ['model_a', 'model_b', 'anomaly_a', 'anomaly_b']
+SOURCE_STAGES = ['model_a', 'model_b', 'anomaly_a', 'anomaly_b', 'laptop_rules']
 DATASETS = ['live', 'cicids2017', 'lanl']
 REQUIRED_FIELDS = ['alert_id', 'timestamp', 'source_stage', 'dataset', 'host', 'label', 'score']
 
