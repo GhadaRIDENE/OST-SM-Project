@@ -269,3 +269,11 @@ Cold start: `python k8s\k8s_up.py` rebuilt the whole system from the files. It p
 - I fixed them on my branch, keeping the team's version of shared files and my program block in docker-compose.yml.
 - Verified from a clean clone of dev: docker compose config runs, pip install succeeds, the image builds, and 44 tests pass.
 - Pull request into dev: #14 Merged.
+
+## Laptop rules: alerts from laptop events
+- A new stage, stream/laptop_rules.py, reads laptop events from beats.raw and sends alerts to alerts.raw.
+- Rules: 5 or more failed logins (4625) for one host within 60 seconds make a BruteForce alert; each new service (7045) makes a NewService alert; each Defender detection (1116 or 1117) makes a Malware alert.
+- The source name laptop_rules was added to SOURCE_STAGES in common/schema.py (shared file).
+- Test: 7 fake laptop events produced 3 alerts (BruteForce, NewService, Malware), all kept by stage 1 and stored in psiem-alerts.
+- Lessons: a new source name must be added to the schema in the running image, so the image must be rebuilt, not only the code. Check stage 1's invalid counter when alerts are missing.
+- Limit: the Malware alert gets the default family weight unless Step 1 is done.
