@@ -34,7 +34,7 @@ plus batch processing on the data stored in Elasticsearch.
 
 - Luka: stage 1 (filter and enrichment), stage 2 (incidents and severity), batch 3 (statistics, clustering), laptop collection, Kubernetes deployment and this README.
 - Rihem: model A and Batch 2 (labelled attack types), CIC-IDS2017 replay.
-- Ghada: model B.
+- Ghada: model B (host windows, sink, training once and hourly), evaluation of models A and B.
 - Hajer: LANL replay, anomaly A.
 - Slim: anomaly B.
 
@@ -263,12 +263,6 @@ Start your laptop tools only when you need them:
 - `60-batch3-cronjob.yaml`: the nightly batch job
 - `k8s_up.py`: starts everything in two phases (infrastructure first, programs second)
 
-## Test results, limits and what we learned
-
-### Test results
-
-The full integration test (day 31) is in NOTES.md, with the result of each check. Checks 1 to 4 and 6 to 8 pass. Check 5 (duplicate removal) was not measured before and after. Check 9 (recovery after a restart) fails: the count of alerts did not grow after the restart, and this is still under investigation.
-
 ### Known limits
 
 - Kafka keeps no data on a disk in this setup, so restarting its pod clears the topics. Recreate them after a restart.
@@ -278,7 +272,3 @@ The full integration test (day 31) is in NOTES.md, with the result of each check
 - The LoadBalancer addresses work on Docker Desktop. On other clusters, use `kubectl port-forward`.
 - Only the laptop's Kubernetes is used. Teammates cannot reach it, so the team's shared setup is the Docker Compose file.
 - Model B and the anomaly detectors are trained on the replayed data, so their results show the pipeline working, not their real accuracy.
-
-### What I learned
-
-(Write three to five sentences in your own words: the difference between stream and batch processing, why Kafka sits in the middle of the system, and what Kubernetes adds compared with Docker Compose.)
