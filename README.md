@@ -1,109 +1,94 @@
 # T9 PSIEM: Personal SIEM (team GHRLS)
 
-A small SIEM for personal devices. Two public security datasets are replayed into the
-system as if they were live. Events flow through Kafka, stream stages process them in
-Python, results are stored in Elasticsearch and shown in Kibana. Batch jobs (sktime,
-scikit-learn) train models on the stored history.
-
-PSIEM collects logs, detects attacks with four models, groups the alerts into incidents, and shows the results in dashboards. It runs on one laptop, on Kubernetes, and can be rebuilt from the files in this repository with one command.
-
-## Contents
-
-1. Architecture
-2. Team
-3. Quick start
-4. Data
-5. Working together
-6. Components: Rihem (model A), Ghada (model B), Hajer (anomaly A), Slim (anomaly B), Luka (filter, incidents, batch 3)
-7. Run on Kubernetes
-8. Test results, limits and what we learned
+A small SIEM for personal devices. Laptop logs and two replayed public datasets (CIC-IDS2017
+network flows, LANL logins) go through Kafka; Python stream stages detect attacks and unusual
+behaviour and group the alerts into incidents; Elasticsearch stores the results and Kibana shows them.
 
 ## Architecture
 
-Data sources -> Kafka -> stream processing (Python) -> Elasticsearch -> Kibana,
-plus batch processing on the data stored in Elasticsearch.
+```
+Data sources -> Kafka -> stream stages (Python) -> Elasticsearch -> Kibana
+                                 batch jobs <- Elasticsearch
+```
 
-1. **Collect:** laptop logs (Winlogbeat) and two replayed datasets (CIC-IDS2017 network traffic and LANL logins) go into Kafka.
-2. **Detect:** four detectors (model A, model B, anomaly A, anomaly B) send alerts to one topic, `alerts.raw`.
-3. **Filter and enrich (Luka):** stage 1 drops invalid, benign, low-score and duplicate alerts, then adds an attack family, base points and a severity.
-4. **Correlate (Luka):** stage 2 groups alerts from the same host into incidents, and gives each one a severity from 0 to 100.
-5. **Store and show:** every event and alert is saved in Elasticsearch, and Kibana shows the dashboards.
-6. **Batch:** a nightly job at 00:10 computes daily statistics and clusters the attack patterns with KMeans.
+1. **Collect:** replays of CIC-IDS2017 and LANL, and live laptop logs (Winlogbeat, Filebeat), into Kafka.
+2. **Detect:** four detectors, each with two stream stages (prepare, then score):
+   model A and model B classify network flows, anomaly A and anomaly B flag unusual LANL hosts.
+   All four send their alerts to one shared topic, `alerts.raw`.
+3. **Correlate:** alerts are filtered, given a severity, and grouped into incidents per host.
+4. **Store and show:** flows, predictions, scores, alerts and incidents go to Elasticsearch, with Kibana dashboards per part.
+5. **Batch:** model training (anomaly A, attack types, model B), evaluation of models A and B, daily alert statistics and clustering.
+
+Topics and message formats: `infra/README.md`, `infra/kafka/topics.txt`, `common/schema.py`.
 
 ## Team
 
-- Luka: stage 1 (filter and enrichment), stage 2 (incidents and severity), batch 3 (statistics, clustering), laptop collection, Kubernetes deployment and this README.
-- Rihem: model A and Batch 2 (labelled attack types), CIC-IDS2017 replay.
-- Ghada: model B.
-- Hajer: LANL replay, anomaly A.
-- Slim: anomaly B.
+| Member | Part |
+|---|---|
+| Rihem | CIC-IDS2017 replay, model A, Batch 2 (attack types) |
+| Ghada | Model B, CIC-IDS2017 sink, evaluation of models A and B |
+| Hajer | LANL replay, anomaly A |
+| Slim | Anomaly B |
+| Luka | Laptop collection, alert filter and incidents, batch 3, Kubernetes |
 
-Topics, indexes and message formats per member are in infra/README.md and
-infra/kafka/topics.txt.
+## Repository layout
+
+```
+collectors/    data into Kafka (dataset replays, laptop logs)
+stream/        stream stages and sinks to Elasticsearch
+batch/         batch jobs (training, evaluation, statistics)
+m3_anomaly_b/  anomaly B pipeline
+common/        shared code (alert format, Kafka and Elasticsearch helpers)
+notebooks/     data analysis and model choices
+dashboards/    Kibana dashboards
+results/       final alerts and evaluation
+tests/         unit tests
+infra/, k8s/   Kafka topics, Docker and Kubernetes set-up
+data/          datasets
+```
 
 ## Quick start
 
-    docker compose up -d                # Kafka + Elasticsearch + Kibana
     pip install -r requirements.txt
-    python infra/check_kafka.py         # checks Kafka and the topics
+    docker compose up -d        # Kafka, Elasticsearch, Kibana and the alert stages
+    python infra/check_kafka.py
 
-Start only what you need, see infra/README.md. Run code from the project folder:
-`python -m stream.<file>`.
+Run code from the project folder (`python -m stream.<file>`); each part's commands are in Components.
+For replays, start only Kafka (`docker compose up -d kafka kafka-init`) to save memory.
 
 ## Data
 
-Datasets are not in git. Put them in `data/` (ignored by git).
+Not in git: put the files in `data/`.
 
-- LANL: https://csr.lanl.gov/data/cyber1/ (auth.txt.gz and redteam.txt.gz)
-- CIC-IDS2017: [TODO add the download link](https://intrusion-detection.distrinet-research.be/CNS2022/
-)
-- Laptop logs: TODO describe
-
-## Working together
-
-Branches, pull requests and folder rules: DEV_BRANCH_RULES.md
+- CIC-IDS2017 (improved version): https://intrusion-detection.distrinet-research.be/CNS2022/
+- LANL: https://csr.lanl.gov/data/cyber1/ (`auth.txt.gz`, `redteam.txt.gz`)
+- Laptop logs: collected live (`collectors/beats/`)
 
 ## Components
 
 ### Rihem: replay, model A and Batch 2
 
-On CIC-IDS2017. The replay sends the flows to Kafka as if they were live, stage 1 prepares
-25 features per flow, and model A says for every flow if it is an attack, learning while the
-stream runs. Batch 2 names the attack type from the stored flows.
+On CIC-IDS2017. The replay streams the flows into Kafka as if they were live, stage 1 prepares
+25 features per flow, model A classifies each flow as normal or attack while learning online,
+and Batch 2 names the attack type from the stored flows.
 
 | Part | Reads | Writes | Run |
 |---|---|---|---|
-| Replay | `data/*.csv` | `network.raw` | `python -m collectors.replay_cicids_kafka` (test: `--days tuesday --limit 5000`; speed: `--rate 500`, 0 = as fast as possible) |
-| Stage 1: features | `network.raw` | `network.features` (25 features, label, `flow_key`) | `python -m stream.stage1_features_stream` |
-| Stage 2: model A | `network.features` | `network.predictions-a` (one per flow), `alerts.raw` (one per attacker -> victim pair per minute) | `python -m stream.stage2_model_a_stream` (final run: `--fresh`) |
-| Batch 2: attack type | `psiem-network-flows` (attack flows only) | `models/batch2_attack_types.joblib` | `python -m batch.batch2_attack_types --mode evaluate` / `train` |
-| Dashboard "Model A" | `psiem-network-predictions` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/rihem_model_a.ndjson` |
+| Replay | `data/*.csv` | `network.raw` | `python -m collectors.replay_cicids_kafka` (test: `--days tuesday --limit 5000`) |
+| Stage 1: features | `network.raw` | `network.features` | `python -m stream.stage1_features_stream` |
+| Stage 2: model A | `network.features` | `network.predictions-a`, `alerts.raw` | `python -m stream.stage2_model_a_stream` (`--fresh`: empty model) |
+| Batch 2: attack type | `psiem-network-flows` | `models/batch2_attack_types.joblib` | `python -m batch.batch2_attack_types --mode train` (`evaluate`: scores) |
+| Dashboard "Model A" | `psiem-network-predictions` | | import `dashboards/rihem_model_a.ndjson` in Kibana |
 
-- Replay: one day at a time, flows in time order, key = `src_ip`. It checks that Kafka received
-  every flow and prints a warning if not ("do not use this run").
-- Stage 1: the rules of `notebooks/rihem_01` to `rihem_03` and `config/features.json`. Drops
-  protocol 0 flows; `is_attack` = 0 for `BENIGN` and "- Attempted". `timestamp` = when the flow
-  entered Kafka (live time), `orig_timestamp` = its time in the dataset.
-- Stage 2: model A = Adaptive Random Forest (River, Gomes et al. 2017), "test-then-train": each
-  flow is predicted first, then learned with its true label. The model and the Kafka position are
-  saved together, so a restart continues where it stopped. `--fresh` starts an empty model and
-  reads `network.features` from the start. Alerts follow Luka's `common/schema.py`, with
-  `label` = `"attack"`.
-- Batch 2: Extra Trees (Geurts et al. 2006), balanced, on the attack flows only, with the 25
-  features; the model comparison is in `notebooks/rihem_05_batch2_attack_types.ipynb`
-  (`--model forest` / `boosting` for the other two). `--source csv` reads the CSVs instead of
-  Elasticsearch.
-- Results, model A: final joint run, scored by Ghada's `batch/evaluate.py` on the 909,057
-  Thursday + Friday flows: accuracy 0.984, 97.7% of attack flows caught, 1.30% false alarms,
-  F1 0.977. Weakest types (share of their flows caught): Botnet 44%, Infiltration 8%,
-  SQL Injection 0%.
-- Results, Batch 2 (`notebooks/rihem_05_batch2_attack_types.ipynb`, last 30% of each day and
-  type, mean of 5 seeds): accuracy 0.977, macro F1 0.883 (0.859 to 0.920); weakest on
-  SQL Injection and Infiltration.
-- Tests: `python -m pytest tests/test_model_a_stream.py tests/test_batch2_attack_types.py` (replay order,
-  stage 1 rules, model A predicts before learning, alert grouping, Batch 2; no Kafka needed).
-- Memory: on an 8 GB laptop, Kafka lost flows when Elasticsearch and Kibana ran during a replay.
-  During the replays, close Kibana and Kafka UI.
+- **Model A:** Adaptive Random Forest (River), test-then-train: each flow is predicted first, then
+  learned with its true label. A restart resumes from the saved model. One alert per
+  attacker -> victim pair per minute.
+- **Batch 2:** Extra Trees on the attack flows only (compared with Random Forest and gradient boosting).
+- **Results:** model A on the 909,057 Thursday + Friday flows of the final run: accuracy 0.984,
+  97.7% of attacks caught, 1.30% false alarms, F1 0.977 (weakest: Botnet, Infiltration,
+  SQL Injection). Batch 2 (last 30% of each day and type): accuracy 0.977, macro F1 0.883.
+- **Notebooks:** `rihem_01`–`rihem_03` (data, feature choice, validation), `rihem_05` (Batch 2).
+- **Tests:** `python -m pytest tests/test_model_a_stream.py tests/test_batch2_attack_types.py`
 
 ### Ghada: model B and the network sink
 
@@ -187,78 +172,26 @@ Finds unusual behaviour of a computer in the LANL logins: per host and 10 s wind
 | Dashboard "Anomaly A" | `psiem-host-anomaly-scores` | | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/hajer_anomaly_a.ndjson` |
 | Alert file for the correlation | | `results/hajer_anomaly_a_final.jsonl` (536 alerts from a real run) | |
 
-
 ### Slim: anomaly B
 
-On LANL. Anomaly B detects unusual authentication activity by counting previously unseen destination hosts in 60-second host windows. The model uses the sktime NaiveForecaster (mean strategy) and historical calibration errors to assign anomaly scores.
+On LANL. Anomaly B counts new destination computers contacted by each source host in 60-second windows. A batch-trained `sktime` mean forecaster provides the expected novelty count; Stage 2 compares observed novelty against the saved forecast and historical calibration errors. Alerts with a score of at least 0.995 use the common `anomaly_b` alert format.
 
 | Part | Reads | Writes | Run |
 |---|---|---|---|
-| Replay | `data/lanl_sample.jsonl` | `lanl.raw` | `python -m collectors.replay_lanl_jsonl_kafka --input data/lanl_sample.jsonl --topic lanl.raw` |
-| Stage 1: host normalization | `lanl.raw` | `host.events` | `python -m stream.stage_host_normalization` |
-| Stage 2: anomaly B | `host.events` | `alerts.raw` | `python -m stream.stage2_anomaly_b` |
-| Batch pipeline | `data/lanl_sample.jsonl`, `data/redteam_sample.csv` | Host-minute features, trained model, JSONL alerts | `python -m m3_anomaly_b.run_pipeline` |
-| Tests | Python modules | Test results | `python -m pytest -q tests/test_host_normalization.py tests/test_stage2_anomaly_b.py` |
-| Dashboard "Anomaly B" | Elasticsearch `slim-anomaly-b-alerts` | Kibana dashboard | Kibana -> Stack Management -> Saved Objects -> Import `dashboards/slim_anomaly_b.ndjson` |
+| LANL JSONL replay | `data/lanl_sample.jsonl` (uncompressed local sample) | Kafka `lanl.raw` | `python -m collectors.replay_lanl_jsonl_kafka --input data/lanl_sample.jsonl --topic lanl.raw` |
+| LANL sink | LANL events from Kafka | Elasticsearch LANL events (`psiem-lanl-events`) | `python -m collectors.lanl_sink` |
+| Stage 1: host normalization | Kafka `lanl.raw` | Kafka `host.events` | `python -m stream.stage_host_normalization` |
+| Offline batch model | `data/lanl_sample.jsonl`, `data/redteam_sample.csv` | Host-minute features, `m3_anomaly_b/artifacts/slim_anomaly_b_model.npz`, `slim_anomaly_b_final.jsonl` | `python -m m3_anomaly_b.run_pipeline` |
+| Stage 2: anomaly scoring | Kafka `host.events`, saved `.npz` model | Kafka `alerts.raw` | `python -m stream.stage2_anomaly_b` |
+| Alert validation | `slim_anomaly_b_final.jsonl` | Schema validation counts | `python -m tools.validate_file slim_anomaly_b_final.jsonl` |
+| Tests | Stage 1 and Stage 2 Python modules | Test results | `python -m pytest -q tests/test_host_normalization.py tests/test_stage2_anomaly_b.py` |
+| Dashboard "Anomaly B" | Elasticsearch `slim-anomaly-b-alerts` | Kibana dashboard | Kibana → Stack Management → Saved Objects → Import `dashboards/slim_anomaly_b.ndjson` |
+| Alert file for correlation | Batch-generated alerts | `results/slim_anomaly_b_final.jsonl` (team integration copy) | Copy the validated export to `results/` if required by the team's integration process |
 
-#### How to run
-
-Run all commands from the project root. Install dependencies first:
-
-```bash
-pip install -r requirements.txt
-```
-
-For offline training and evaluation:
-
-```bash
-python -m m3_anomaly_b.run_pipeline
-```
-
-The batch pipeline prepares host-minute windows, calculates first-seen destination counts, trains the sktime baseline and exports anomaly alerts. The trained parameters are stored in `m3_anomaly_b/artifacts/slim_anomaly_b_model.npz`.
-
-Validate the exported alerts:
-
-```bash
-python -m tools.validate_file slim_anomaly_b_final.jsonl
-```
-
-For streaming, start the Kafka infrastructure and ensure the topics `lanl.raw`, `host.events`, and `alerts.raw` exist.
-
-Open three separate terminals and run:
-
-Terminal 1 - Stage 1:
-
-```bash
-python -m stream.stage_host_normalization
-```
-
-Terminal 2 - Stage 2:
-
-```bash
-python -m stream.stage2_anomaly_b
-```
-
-Terminal 3 - LANL replay:
-
-```bash
-python -m collectors.replay_lanl_jsonl_kafka --input data/lanl_sample.jsonl --topic lanl.raw
-```
-
-Start the consumers before starting the replay. Stage 2 requires the saved model artifact. The detector uses the original LANL event time for host-minute windows and keeps first-seen host-destination pairs in memory.
-
-#### Results and limitations
-
-- 15,730,020 LANL authentication events processed offline.
-- 3,958 schema-valid anomaly alerts.
-- 53 of 290 known RedTeam records detected.
-- 23 of 198 RedTeam host-minute windows detected (11.62% recall).
-- 2 of 3 RedTeam source hosts detected.
-- 49 repository tests passed on the tested development version.
-- An isolated Kafka end-to-end smoke test successfully produced a valid anomaly alert.
-- The model uses a simple mean forecasting baseline, and the streaming detector depends on in-memory novelty state and chronological events.
-
-The Kibana dashboard was created using an offline import of the validated alerts into Elasticsearch. Importing the dashboard definition alone does not import the alert data.
+- **Run order:** From the project root, install `requirements.txt`, start Kafka, and make sure `lanl.raw`, `host.events` and `alerts.raw` exist. Run the offline batch pipeline first if you need to regenerate the `.npz` model. Start Stage 1 and Stage 2 in separate terminals before starting the JSONL replay.
+- **Dataset format:** The Slim's replay command expects an uncompressed JSONL input. The Hajer's separate replay uses `data/sample/lanl_sample.jsonl.gz` and a different replay command. The dataset files are not stored in Git.
+- **Dashboard note:** The local 2 chart Kibana dashboard was created using the 3 958 validated offline alerts imported into `slim-anomaly-b-alerts`, importing the saved dashboard alone does not import those documents.
+- **Measured results:** 15,730,020 LANL events processed offline, 3 958 schema-valid anomaly alerts, 23 of 198 known RedTeam host-minute windows detected (11.62% recall), and 2 of 3 known RedTeam source hosts detected. An isolated three-event Kafka smoke test produced a valid alert. The stream uses in-memory host-destination history and assumes chronological events.
 
 
 ### Luka: filter, incidents and batch 3
@@ -298,57 +231,18 @@ Every alert is one line of JSON, on the topic `alerts.raw`.
 
 Screenshots are in `docs/screenshots`.
 
-## Run on Kubernetes
+## Results
 
-Requirements: Docker Desktop with Kubernetes enabled (Kubeadm), and Python 3.11 or newer.
+`results/` holds the final runs: `evaluation_final.txt` (models A and B scored on the Thursday and
+Friday CIC-IDS2017 flows) and one validated alert file per detector. Dashboard screenshots are in
+`docs/screenshots/`.
 
-```
-docker build -t psiem-app:latest .
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python k8s\k8s_up.py
-```
+## Deployment
 
-Then open Kibana at http://localhost:5601, and import `kibana/psiem-dashboards.ndjson` (Stack Management → Saved Objects → Import, choose Overwrite if asked).
+- **Docker Compose** (shared set-up): `docker compose up -d`
+- **Kubernetes** (optional): `docker build -t psiem-app:latest .` then `python k8s\k8s_up.py`
+- **Dashboards:** import the `.ndjson` files of `dashboards/` and `kibana/` in Kibana
+  (Stack Management -> Saved Objects -> Import).
 
-Addresses from your own computer:
-- Kafka: `localhost:9092`
-- Elasticsearch: `http://localhost:9200`
-- Kibana: `http://localhost:5601`
-- Kafka UI: `http://localhost:8080` (optional)
-
-Start your laptop tools only when you need them:
-- **Winlogbeat** (live laptop logs): must be started from an administrator PowerShell, because it reads the Security log.
-- **Filebeat** (replayed logs): reads the replay file and sends it to Kafka.
-
-### Kubernetes files (folder `k8s/`)
-
-- `00-namespace.yaml`: the room called `psiem`
-- `10-kafka.yaml`: Kafka, with a Service for the cluster and a LoadBalancer for the laptop
-- `20-elasticsearch.yaml`: Elasticsearch, with a 5 GB disk so its data survives restarts
-- `30-kibana.yaml` and `40-kafka-ui.yaml`: the web pages
-- `50-config.yaml`: the ConfigMap with the addresses, read by every program
-- `51-stream.yaml`: stage 1, stage 2 and the raw sink, one copy each
-- `60-batch3-cronjob.yaml`: the nightly batch job
-- `k8s_up.py`: starts everything in two phases (infrastructure first, programs second)
-
-## Test results, limits and what we learned
-
-### Test results
-
-The full integration test (day 31) is in NOTES.md, with the result of each check. Checks 1 to 4 and 6 to 8 pass. Check 5 (duplicate removal) was not measured before and after. Check 9 (recovery after a restart) fails: the count of alerts did not grow after the restart, and this is still under investigation.
-
-### Known limits
-
-- Kafka keeps no data on a disk in this setup, so restarting its pod clears the topics. Recreate them after a restart.
-- One node and no passwords: this is a school project, not a secure product.
-- Stage 2 keeps open incidents in memory, so it runs as exactly one copy. A restart loses the incidents still open.
-- The datasets are replayed, not real live traffic.
-- The LoadBalancer addresses work on Docker Desktop. On other clusters, use `kubectl port-forward`.
-- Only the laptop's Kubernetes is used. Teammates cannot reach it, so the team's shared setup is the Docker Compose file.
-- Model B and the anomaly detectors are trained on the replayed data, so their results show the pipeline working, not their real accuracy.
-
-### What I learned
-
-(Write three to five sentences in your own words: the difference between stream and batch processing, why Kafka sits in the middle of the system, and what Kubernetes adds compared with Docker Compose.)
+Addresses: Kafka `localhost:9092`, Elasticsearch http://localhost:9200, Kibana http://localhost:5601,
+Kafka UI http://localhost:8080 (`docker compose --profile tools up -d kafka-ui`).
