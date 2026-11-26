@@ -189,7 +189,25 @@ Finds unusual behaviour of a computer in the LANL logins: per host and 10 s wind
 
 ### Slim: anomaly B
 
-On LANL. Code in `m3_anomaly_b/`, dashboard `dashboards/slim_anomaly_b.ndjson`, alert file `results/slim_anomaly_b_final.jsonl`. TODO (Slim): add the table of parts and run commands, like the other members.
+On LANL. Anomaly B counts new destination computers contacted by each source host in 60-second windows. A batch-trained `sktime` mean forecaster provides the expected novelty count; Stage 2 compares observed novelty against the saved forecast and historical calibration errors. Alerts with a score of at least 0.995 use the common `anomaly_b` alert format.
+
+| Part | Reads | Writes | Run |
+|---|---|---|---|
+| LANL JSONL replay | `data/lanl_sample.jsonl` (uncompressed local sample) | Kafka `lanl.raw` | `python -m collectors.replay_lanl_jsonl_kafka --input data/lanl_sample.jsonl --topic lanl.raw` |
+| LANL sink | LANL events from Kafka | Elasticsearch LANL events (`psiem-lanl-events`) | `python -m collectors.lanl_sink` |
+| Stage 1: host normalization | Kafka `lanl.raw` | Kafka `host.events` | `python -m stream.stage_host_normalization` |
+| Offline batch model | `data/lanl_sample.jsonl`, `data/redteam_sample.csv` | Host-minute features, `m3_anomaly_b/artifacts/slim_anomaly_b_model.npz`, `slim_anomaly_b_final.jsonl` | `python -m m3_anomaly_b.run_pipeline` |
+| Stage 2: anomaly scoring | Kafka `host.events`, saved `.npz` model | Kafka `alerts.raw` | `python -m stream.stage2_anomaly_b` |
+| Alert validation | `slim_anomaly_b_final.jsonl` | Schema validation counts | `python -m tools.validate_file slim_anomaly_b_final.jsonl` |
+| Tests | Stage 1 and Stage 2 Python modules | Test results | `python -m pytest -q tests/test_host_normalization.py tests/test_stage2_anomaly_b.py` |
+| Dashboard "Anomaly B" | Elasticsearch `slim-anomaly-b-alerts` | Kibana dashboard | Kibana → Stack Management → Saved Objects → Import `dashboards/slim_anomaly_b.ndjson` |
+| Alert file for correlation | Batch-generated alerts | `results/slim_anomaly_b_final.jsonl` (team integration copy) | Copy the validated export to `results/` if required by the team's integration process |
+
+- **Run order:** From the project root, install `requirements.txt`, start Kafka, and make sure `lanl.raw`, `host.events` and `alerts.raw` exist. Run the offline batch pipeline first if you need to regenerate the `.npz` model. Start Stage 1 and Stage 2 in separate terminals before starting the JSONL replay.
+- **Dataset format:** The Slim's replay command expects an uncompressed JSONL input. The Hajer's separate replay uses `data/sample/lanl_sample.jsonl.gz` and a different replay command. The dataset files are not stored in Git.
+- **Dashboard note:** The local 2 chart Kibana dashboard was created using the 3 958 validated offline alerts imported into `slim-anomaly-b-alerts`, importing the saved dashboard alone does not import those documents.
+- **Measured results:** 15,730,020 LANL events processed offline, 3 958 schema-valid anomaly alerts, 23 of 198 known RedTeam host-minute windows detected (11.62% recall), and 2 of 3 known RedTeam source hosts detected. An isolated three-event Kafka smoke test produced a valid alert. The stream uses in-memory host-destination history and assumes chronological events.
+
 
 ### Luka: filter, incidents and batch 3
 
