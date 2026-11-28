@@ -7,4 +7,5 @@ COPY common ./common
 COPY stream ./stream
 COPY batch ./batch
 COPY collectors ./collectors
+COPY config ./config
 CMD ["python", "-m", "stream.stage1_enrich"]

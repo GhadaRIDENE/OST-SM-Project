@@ -1,0 +1,306 @@
+# Model B (Ghada): network.features -> stage 1 -> network.host-windows -> stage 2 -> network.predictions-b + alerts.raw,
+# with the sinks to Elasticsearch and the hourly retraining (Batch 2).
+# Before applying, load the model trained in batch (not in the image) and the index template into the cluster:
+#   kubectl -n psiem create configmap model-b --from-file=models/model_b_once.joblib --from-file=infra/elasticsearch/templates/psiem-base.json
+# Each pod first creates the topics it needs, if they do not exist yet.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-b-hourly
+  namespace: psiem
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-b-stage1
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-b-stage1
+  template:
+    metadata:
+      labels:
+        app: model-b-stage1
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.features network.host-windows network.predictions-b alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: model-b-stage1
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.stage1_aggregate"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+---
+# Sink of the flows (the training data of model B). It also loads the index template first,
+# so the field types are fixed before the first document of any psiem-network-* index.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-b-sink-flows
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-b-sink-flows
+  template:
+    metadata:
+      labels:
+        app: model-b-sink-flows
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.features network.host-windows network.predictions-b alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      - name: template
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          curl -fsS -X PUT http://elasticsearch:9200/_index_template/psiem-base -H 'Content-Type: application/json' --data-binary @/model-b/psiem-base.json
+        volumeMounts:
+        - name: model-b
+          mountPath: /model-b
+          readOnly: true
+      containers:
+      - name: model-b-sink-flows
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.sink_elasticsearch"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+      volumes:
+      - name: model-b
+        configMap:
+          name: model-b
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-b-sink-host-windows
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-b-sink-host-windows
+  template:
+    metadata:
+      labels:
+        app: model-b-sink-host-windows
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.features network.host-windows network.predictions-b alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: model-b-sink-host-windows
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.sink_elasticsearch", "network.host-windows", "psiem-network-host-windows"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-b-sink-predictions
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-b-sink-predictions
+  template:
+    metadata:
+      labels:
+        app: model-b-sink-predictions
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.features network.host-windows network.predictions-b alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: model-b-sink-predictions
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.sink_elasticsearch", "network.predictions-b", "psiem-network-predictions"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+---
+# Stage 2, B-once: the model trained once on Monday-Wednesday, from the ConfigMap model-b.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-b-stage2-once
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-b-stage2-once
+  template:
+    metadata:
+      labels:
+        app: model-b-stage2-once
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.features network.host-windows network.predictions-b alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: model-b-stage2-once
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.stage2_classify"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+        env:
+        - name: STAGE2_VARIANT
+          value: "once"
+        volumeMounts:
+        - name: model-b
+          mountPath: /app/models/model_b_once.joblib
+          subPath: model_b_once.joblib
+          readOnly: true
+      volumes:
+      - name: model-b
+        configMap:
+          name: model-b
+---
+# Stage 2, B-hourly: the newest model saved by the hourly retraining (predictions only, no alerts).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-b-stage2-hourly
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-b-stage2-hourly
+  template:
+    metadata:
+      labels:
+        app: model-b-stage2-hourly
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.features network.host-windows network.predictions-b alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: model-b-stage2-hourly
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.stage2_classify"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+        env:
+        - name: STAGE2_VARIANT
+          value: "hourly"
+        volumeMounts:
+        - name: hourly
+          mountPath: /app/models/hourly
+      volumes:
+      - name: hourly
+        persistentVolumeClaim:
+          claimName: model-b-hourly
+---
+# Batch 2, hourly: after each complete hour of stored flows, trains model B again and saves it on the disk model-b-hourly.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-b-retrain-hourly
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-b-retrain-hourly
+  template:
+    metadata:
+      labels:
+        app: model-b-retrain-hourly
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: model-b-retrain-hourly
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "batch.retrain_hourly"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+        volumeMounts:
+        - name: hourly
+          mountPath: /app/models/hourly
+      volumes:
+      - name: hourly
+        persistentVolumeClaim:
+          claimName: model-b-hourly

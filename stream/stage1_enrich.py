@@ -18,6 +18,9 @@ def main():
 
     last_flush = time.time()
     last_report = time.time()
+
+    print('stage 1 started: alerts.raw -> filter -> enrich -> alerts.enriched + Elasticsearch')
+    print('stage 1 started: alerts-raw -> filter -> enrich -> alerts-enriched + Elasticsearch')
     print('stage 1 started: alerts-raw -> filter -> enrich -> alerts-enriched + Elasticsearch')
     print('minimum score:', alert_filter.min_score)
     try:

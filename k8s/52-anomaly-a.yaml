@@ -1,0 +1,122 @@
+# Anomaly A (Hajer): lanl.raw -> stage 1 -> host.rates -> stage 2 -> host.anomaly-scores-a + alerts.raw -> sink.
+# Before applying, load the trained model (not in the image) into the cluster:
+#   kubectl -n psiem create configmap anomaly-a-model --from-file=model_a_final.joblib=data/model_a_final.joblib
+# Each pod first creates the topics it needs, if they do not exist yet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: anomaly-a-stage1
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: anomaly-a-stage1
+  template:
+    metadata:
+      labels:
+        app: anomaly-a-stage1
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in lanl.raw host.rates host.anomaly-scores-a alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists               --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: anomaly-a-stage1
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.stage1_rates"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: anomaly-a-stage2
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: anomaly-a-stage2
+  template:
+    metadata:
+      labels:
+        app: anomaly-a-stage2
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in lanl.raw host.rates host.anomaly-scores-a alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists               --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: anomaly-a-stage2
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.stage2_scores"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+        env:
+        - name: MODEL_PATH
+          value: /models/model_a_final.joblib
+        volumeMounts:
+        - name: model
+          mountPath: /models
+          readOnly: true
+      volumes:
+      - name: model
+        configMap:
+          name: anomaly-a-model
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: anomaly-a-sink
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: anomaly-a-sink
+  template:
+    metadata:
+      labels:
+        app: anomaly-a-sink
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in lanl.raw host.rates host.anomaly-scores-a alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists               --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: anomaly-a-sink
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.sink_elasticsearch", "host.anomaly-scores-a", "psiem-host-anomaly-scores"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config

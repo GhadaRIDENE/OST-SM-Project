@@ -1,4 +1,4 @@
-"""Run from the project folder:  python -m unittest tests.test_anomaly_a_windows tests.test_anomaly_a_scorer tests.test_anomaly_a_alerting tests.test_anomaly_a_ewma"""
+"""Run from the project folder:  python -m unittest tests.test_anomaly_a_windows tests.test_anomaly_a_scorer tests.test_anomaly_a_alerting"""
 import os
 import sys
 import unittest

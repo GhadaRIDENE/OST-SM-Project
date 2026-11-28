@@ -25,11 +25,12 @@ A **sink** is a small script that reads a topic and writes every message to an E
 | Kafka stages only (replay, stage 1, stage 2) | `docker compose up -d kafka kafka-init` | ~0.4 GB |
 | Elasticsearch, Kibana, dashboards, batch jobs, the demo | `docker compose up -d` | ~2 GB |
 | Looking inside Kafka in the browser (add to either line above) | `docker compose --profile tools up -d kafka-ui` | +0.3 GB |
+| Model A in containers (stage 1, stage 2, predictions sink; the replay stays on the laptop) | `docker compose --profile model-a up -d` | + 3 small Python programs (stage 2 measured at 0.13 GB) |
 
 ```
-docker compose ps                          # running services; kafka-init and es-init show "exited (0)", which is normal
-docker compose --profile tools stop        # stop everything, nothing is lost
-docker compose down -v                     # reset: deletes ALL Kafka messages and ALL Elasticsearch data
+docker compose ps                                              # running services; kafka-init and es-init show "exited (0)", which is normal
+docker compose --profile tools --profile model-a stop          # stop everything, nothing is lost
+docker compose --profile tools --profile model-a down -v       # reset: deletes ALL Kafka messages and ALL Elasticsearch data
 ```
 
 The first `docker compose up -d` downloads about 2 GB of images. With everything running, the stack was measured at about 2.3 GB, and every service has a hard memory limit. On Windows, give Docker (WSL) **4 GB**: put this in `C:\Users\<you>\.wslconfig`, then run `wsl --shutdown` and restart Docker Desktop:

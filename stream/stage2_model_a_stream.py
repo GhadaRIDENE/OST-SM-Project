@@ -11,8 +11,9 @@ script talks only to Kafka.
     python -m stream.stage2_model_a_stream --idle-exit 15   # stop after 15 s without new messages (for tests)
 
 - Consumer group `rihem-stage2`.
-- The model and Kafka's bookmark (offsets) are saved together, every `--save-every` seconds and
-  on Ctrl+C: first the model file, then the offsets. After a crash, stage 2 goes back to the last
+- The model and Kafka's bookmark (offsets) are saved together, every `--save-every` seconds (also
+  when no new flow arrives) and on Ctrl+C or a container stop (SIGTERM, sent by Docker and
+  Kubernetes): first the model file, then the offsets. After a crash, stage 2 goes back to the last
   save and learns the flows after it again, so the model never skips a flow. The flows after the
   last save get their prediction twice; that is harmless, because the sink stores each prediction
   under `A-<flow_key>` and Luka drops repeated `alert_id`s.
@@ -25,15 +26,22 @@ script talks only to Kafka.
 """
 import argparse
 import os
+import signal
 import time
 from pathlib import Path
 
 from kafka import ConsumerRebalanceListener, KafkaConsumer, KafkaProducer
+from kafka.errors import CommitFailedError
 from kafka.serializer import DefaultSerializer, JsonSerializer
 
 from stream.stage2_model_a import MODEL_FILE, ModelA
 
 IDLE_FLUSH_SECONDS = 10   # no new flow for this long: send the alert groups still open
+
+
+def stop_like_ctrl_c(signum, frame):
+    """A container stop (SIGTERM) ends the program like Ctrl+C, so the model is saved first."""
+    raise KeyboardInterrupt
 
 
 class StartFromBeginning(ConsumerRebalanceListener):
@@ -84,16 +92,26 @@ def run(in_topic, predictions_topic, alerts_topic, bootstrap, group, model_file,
     def save():
         producer.flush()       # predictions and alerts are safely in Kafka...
         model.save(model_file)  # ...the model (with its open alert groups) is on disk...
-        consumer.commit()      # ...only then remember how far we got
+        try:
+            consumer.commit()  # ...only then remember how far we got
+        except CommitFailedError:
+            # Kafka briefly took the partitions away (e.g. a busy laptop): keep running, the next save
+            # retries; at worst a restart reads a few flows again (harmless, see the top of this file)
+            print("  offsets not saved this time (Kafka moved the partitions), the next save retries")
 
     start = last_report = last_save = last_message = time.perf_counter()
+    unsaved = False   # flows processed since the last save
     try:
         while True:
             batches = consumer.poll(timeout_ms=1000, max_records=500)
             now = time.perf_counter()
             if not batches:
-                if model.alerts.open and now - last_message >= IDLE_FLUSH_SECONDS:
-                    send_alerts(model.alerts.close())   # the replay ended: no flow will close these minutes
+                if now - last_message >= IDLE_FLUSH_SECONDS:
+                    if model.alerts.open:
+                        send_alerts(model.alerts.close())   # the replay ended: no flow will close these minutes
+                    if unsaved:                              # ...and save the last flows too
+                        save()
+                        last_save, unsaved = now, False
                 if idle_exit and now - last_message >= idle_exit:
                     print(f"No new message for {idle_exit}s, stopping.")
                     break
@@ -113,10 +131,11 @@ def run(in_topic, predictions_topic, alerts_topic, bootstrap, group, model_file,
                     producer.send(predictions_topic, key=prediction["src_ip"], value=prediction)
                     predicted += 1
                     send_alerts(finished)
+            unsaved = True
 
             if now - last_save >= save_every:
                 save()
-                last_save = now
+                last_save, unsaved = now, False
             if now - last_report >= 10:
                 accuracy = model.rolling.value
                 accuracy_text = f"{accuracy:.2%}" if accuracy is not None else "-"
@@ -124,7 +143,7 @@ def run(in_topic, predictions_topic, alerts_topic, bootstrap, group, model_file,
                       f"rolling accuracy {accuracy_text} ({read / (now - start):,.0f} flows/s)")
                 last_report = now
     except KeyboardInterrupt:
-        print("Stopped by user (Ctrl+C).")
+        print("Stopped (Ctrl+C or container stop).")
     finally:
         try:
             send_alerts(model.alerts.close())   # stopping: send the groups still open
@@ -151,6 +170,7 @@ def main():
     parser.add_argument("--idle-exit", type=float, default=0,
                         help="stop after this many seconds without new messages (default: never)")
     args = parser.parse_args()
+    signal.signal(signal.SIGTERM, stop_like_ctrl_c)
     run(args.in_topic, args.predictions_topic, args.alerts_topic, args.bootstrap, args.group,
         args.model_file, args.fresh, args.save_every, args.idle_exit)
 

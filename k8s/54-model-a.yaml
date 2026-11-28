@@ -1,0 +1,179 @@
+# Model A (Rihem): network.raw -> stage 1 -> network.features -> stage 2 -> network.predictions-a + alerts.raw -> sink,
+# plus Batch 2 (attack type), trained every hour on the stored attack flows.
+# The replay runs on the laptop (the CSVs are not in the image): python -m collectors.replay_cicids_kafka
+# Each pod first creates the topics it needs, if they do not exist yet.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-a-models
+  namespace: psiem
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-a-stage1
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-a-stage1
+  template:
+    metadata:
+      labels:
+        app: model-a-stage1
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.raw network.features network.predictions-a alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: model-a-stage1
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.stage1_features_stream"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+---
+# Stage 2: model A (Adaptive Random Forest). It saves the model and its Kafka position on the disk
+# model-a-models every 60 s, so a restarted pod continues what it learned. New run: delete the disk.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-a-stage2
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-a-stage2
+  template:
+    metadata:
+      labels:
+        app: model-a-stage2
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.raw network.features network.predictions-a alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: model-a-stage2
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.stage2_model_a_stream"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+        volumeMounts:
+        - name: models
+          mountPath: /app/models
+      volumes:
+      - name: models
+        persistentVolumeClaim:
+          claimName: model-a-models
+---
+# Sink of the predictions. Waits (at most 2 minutes) for the index template psiem-base, which
+# model B's flows sink loads, so the field types are fixed before the first document.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-a-sink-predictions
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: model-a-sink-predictions
+  template:
+    metadata:
+      labels:
+        app: model-a-sink-predictions
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in network.raw network.features network.predictions-a alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      - name: template
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
+            curl -fs http://elasticsearch:9200/_index_template/psiem-base > /dev/null && exit 0
+            sleep 5
+          done
+          echo "index template psiem-base not found, starting anyway"
+      containers:
+      - name: model-a-sink-predictions
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.sink_elasticsearch", "network.predictions-a", "psiem-network-predictions"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+---
+# Batch 2: every hour, trains the attack type classifier (Extra Trees) on the attack flows stored in
+# psiem-network-flows (model B's flows sink) and saves models/batch2_attack_types.joblib on the disk.
+# Until two attack types are stored, a run stops with a message and the next hour tries again.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: model-a-batch2
+  namespace: psiem
+spec:
+  schedule: "0 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          containers:
+          - name: model-a-batch2
+            image: psiem-app:latest
+            imagePullPolicy: IfNotPresent
+            command: ["python", "-m", "batch.batch2_attack_types", "--mode", "train", "--cores", "2"]
+            envFrom:
+            - configMapRef:
+                name: psiem-config
+            volumeMounts:
+            - name: models
+              mountPath: /app/models
+          volumes:
+          - name: models
+            persistentVolumeClaim:
+              claimName: model-a-models
