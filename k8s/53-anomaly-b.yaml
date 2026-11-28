@@ -1,0 +1,86 @@
+# Anomaly B (Slim): lanl.raw -> stage 1 (normalize) -> host.events -> stage 2 -> alerts.raw.
+# Slim's code is unchanged. Before applying, load the model (not in the image) into the cluster:
+#   kubectl -n psiem create configmap anomaly-b-model --from-file=slim_anomaly_b_model.npz=m3_anomaly_b/artifacts/slim_anomaly_b_model.npz
+# Stage 2 keeps its history in memory: after a restart it reads host.events from the beginning again.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: anomaly-b-stage1
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: anomaly-b-stage1
+  template:
+    metadata:
+      labels:
+        app: anomaly-b-stage1
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in lanl.raw host.events alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists               --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: anomaly-b-stage1
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "exec python -m stream.stage_host_normalization > /dev/null"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: anomaly-b-stage2
+  namespace: psiem
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: anomaly-b-stage2
+  template:
+    metadata:
+      labels:
+        app: anomaly-b-stage2
+    spec:
+      enableServiceLinks: false
+      initContainers:
+      - name: topics
+        image: apache/kafka:4.0.0
+        command: ["sh", "-c"]
+        args:
+        - |
+          for t in lanl.raw host.events alerts.raw; do
+            /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists               --topic "$t" --partitions 3 --replication-factor 1 || exit 1
+          done
+      containers:
+      - name: anomaly-b-stage2
+        image: psiem-app:latest
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "stream.stage2_anomaly_b"]
+        envFrom:
+        - configMapRef:
+            name: psiem-config
+        env:
+        - name: ANOMALY_B_MODEL
+          value: /models/slim_anomaly_b_model.npz
+        volumeMounts:
+        - name: model
+          mountPath: /models
+          readOnly: true
+      volumes:
+      - name: model
+        configMap:
+          name: anomaly-b-model
