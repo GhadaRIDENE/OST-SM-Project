@@ -1,6 +1,6 @@
 # Anomaly B (Slim): lanl.raw -> stage 1 (normalize) -> host.events -> stage 2 -> alerts.raw.
 # Slim's code is unchanged. Before applying, load the model (not in the image) into the cluster:
-#   kubectl -n psiem create configmap anomaly-b-model --from-file=slim_anomaly_b_model.npz=m3_anomaly_b/artifacts/slim_anomaly_b_model.npz
+#   kubectl -n psiem create configmap anomaly-b-model --from-file=slim_anomaly_b_model.npz=models/slim_anomaly_b_model.npz
 # Stage 2 keeps its history in memory: after a restart it reads host.events from the beginning again.
 apiVersion: apps/v1
 kind: Deployment

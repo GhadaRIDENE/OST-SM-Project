@@ -12,7 +12,7 @@ Periods (LANL seconds, from data/series_ext.pkl.gz):
   validation  day 8 .. day 11  -> chooses the alert threshold: the one that flags BUDGET_PER_DAY host-hours a day
   test        day 12 .. day 15 -> never used for any choice; reported only
 A host-hour is flagged when any window of that host in that hour reaches the threshold. Alerts: one per host
-and day for hosts flagged in at least 2 different hours of that day (stream/alerting.py). Red-team labels are used only to report.
+and day for hosts flagged in at least 2 different hours of that day (stream/anomaly_a_alerting.py). Red-team labels are used only to report.
 
   python -m batch.anomaly_a_train        (needs data/series_ext.pkl.gz: anomaly_a_series.py)
 Writes data/model_a_final.joblib.
@@ -74,7 +74,7 @@ def report(label, g, threshold, days):
 def write_alerts(frame, err, threshold, q_err, probs, min_hours=2):
     """One alert per host and day, for hosts unusual in at least min_hours different hours of that day.
 
-    Same rule as stream/alerting.py (stage 2). Each alert uses the host's most unusual window of the day;
+    Same rule as stream/anomaly_a_alerting.py (stage 2). Each alert uses the host's most unusual window of the day;
     count = number of unusual hours of that day. Written in the team alert format.
     """
     import json

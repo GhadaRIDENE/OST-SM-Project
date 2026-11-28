@@ -12,10 +12,10 @@ INPUT_FILES=[
 ]
 
 STAGES=[
-    "m3_anomaly_b.prepare_windows",
-    "m3_anomaly_b.prepare_novelty",
-    "m3_anomaly_b.train_real",
-    "m3_anomaly_b.export_alerts",
+    "batch.anomaly_b_windows",
+    "batch.anomaly_b_novelty",
+    "batch.anomaly_b_train",
+    "batch.anomaly_b_export_alerts",
 ]
 
 OUTPUT=Path("results/slim_anomaly_b_final.jsonl")
