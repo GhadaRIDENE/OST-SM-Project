@@ -23,15 +23,22 @@ this script moves it to `orig_timestamp` before sending.
 """
 import argparse
 import os
+import signal
 import time
 from datetime import datetime, timezone
 
 from kafka import KafkaConsumer, KafkaProducer
+from kafka.errors import CommitFailedError
 from kafka.serializer import DefaultSerializer, JsonSerializer
 
 from stream.stage1_features import FeaturePreparer
 
 DATASET = "cicids2017"
+
+
+def stop_like_ctrl_c(signum, frame):
+    """A container stop (SIGTERM, sent by Docker and Kubernetes) ends the program like Ctrl+C."""
+    raise KeyboardInterrupt
 
 
 def iso_utc(epoch_ms):
@@ -98,14 +105,19 @@ def run(in_topic, out_topic, bootstrap, group, idle_exit):
                     written += 1
 
             producer.flush()     # clean messages are safely in Kafka...
-            consumer.commit()    # ...only then remember how far we got
+            try:
+                consumer.commit()    # ...only then remember how far we got
+            except CommitFailedError:
+                # Kafka briefly took the partitions away (e.g. a busy laptop): keep running, the next
+                # batch commits; at worst a few flows are prepared twice ("at least once", see above)
+                print("  offsets not saved this time (Kafka moved the partitions), the next batch retries")
 
             if now - last_report >= 10:
                 print(f"  {read:,} read, {written:,} written, {dropped:,} dropped, {broken:,} broken "
                       f"({read / (now - start):,.0f} flows/s)")
                 last_report = now
     except KeyboardInterrupt:
-        print("Stopped by user (Ctrl+C).")
+        print("Stopped (Ctrl+C or container stop).")
     finally:
         producer.flush()
         producer.close()
@@ -122,6 +134,7 @@ def main():
     parser.add_argument("--idle-exit", type=float, default=0,
                         help="stop after this many seconds without new messages (default: never)")
     args = parser.parse_args()
+    signal.signal(signal.SIGTERM, stop_like_ctrl_c)
     run(args.in_topic, args.out_topic, args.bootstrap, args.group, args.idle_exit)
 
 
