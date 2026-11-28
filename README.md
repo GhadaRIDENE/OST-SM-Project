@@ -89,6 +89,9 @@ and Batch 2 names the attack type from the stored flows.
   SQL Injection). Batch 2 (last 30% of each day and type): accuracy 0.977, macro F1 0.883.
 - **Notebooks:** `rihem_01`–`rihem_03` (data, feature choice, validation), `rihem_05` (Batch 2).
 - **Tests:** `python -m pytest tests/test_model_a_stream.py tests/test_batch2_attack_types.py`
+- **Kubernetes:** `k8s/54-model-a.yaml` (stage 1, stage 2, the predictions sink, and Batch 2 every hour),
+  started by `python k8s\k8s_up.py` with the other parts. The replay runs on the laptop.
+- **Docker Compose:** `docker compose --profile model-a up -d` starts stage 1, stage 2 and the sink.
 
 ### Ghada: model B, the network sink and the evaluation
 

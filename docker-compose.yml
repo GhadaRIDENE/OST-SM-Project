@@ -203,6 +203,31 @@ services:
     container_name: psiem-batch3
     command: python -m batch.run_scheduler --now
 
+  # ---------- Rihem: model A (stage 1, stage 2, predictions sink) ----------
+  # Only started when asked for (memory): docker compose --profile model-a up -d
+  # The replay runs on the laptop (the CSVs are not in the image): python -m collectors.replay_cicids_kafka
+
+  rihem-stage1:
+    <<: *psiem-app
+    container_name: psiem-rihem-stage1
+    profiles: ["model-a"]
+    command: python -m stream.stage1_features_stream
+
+  rihem-stage2:
+    <<: *psiem-app
+    container_name: psiem-rihem-stage2
+    profiles: ["model-a"]
+    command: python -m stream.stage2_model_a_stream
+    volumes:
+      - rihem-models:/app/models   # model A is saved here, so a restart continues what it learned
+
+  rihem-sink-predictions:
+    <<: *psiem-app
+    container_name: psiem-rihem-sink-predictions
+    profiles: ["model-a"]
+    command: python -m stream.sink_elasticsearch network.predictions-a psiem-network-predictions
+
 volumes:
   kafkadata:
   esdata:
+  rihem-models:
