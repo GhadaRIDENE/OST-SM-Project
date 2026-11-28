@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-ui
+  namespace: psiem
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka-ui
+  template:
+    metadata:
+      labels:
+        app: kafka-ui
+    spec:
+      enableServiceLinks: false
+      containers:
+      - name: kafka-ui
+        image: kafbat/kafka-ui:v1.2.0
+        ports:
+        - containerPort: 8080
+        env:
+        - name: KAFKA_CLUSTERS_0_NAME
+          value: "psiem"
+        - name: KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS
+          value: "kafka:19092"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-ui
+  namespace: psiem
+spec:
+  type: LoadBalancer
+  selector:
+    app: kafka-ui
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
