@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-DEFAULT_MODEL = Path("m3_anomaly_b/artifacts/slim_anomaly_b_model.npz")
+DEFAULT_MODEL = Path("models/slim_anomaly_b_model.npz")
 INPUT_TOPIC = os.getenv("ANOMALY_B_INPUT_TOPIC", "host.events")
 OUTPUT_TOPIC = os.getenv("ANOMALY_B_OUTPUT_TOPIC", "alerts.raw")
 

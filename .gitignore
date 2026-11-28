@@ -3,7 +3,9 @@ data/*
 !data/README.md
 
 # Saved models: rebuilt by running the stages, and they change all the time
-models/
+# (except anomaly B's small trained model, which stage 2 needs)
+models/*
+!models/slim_anomaly_b_model.npz
 
 logs/
 .venv/
