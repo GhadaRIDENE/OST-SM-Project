@@ -1,6 +1,6 @@
 """LANL Anomaly B: replay-oriented Kafka stream detector.
 
-Uses fitted mean-forecast/empirical-calibration parameters from train_real.py.
+Uses fitted mean-forecast/empirical-calibration parameters from batch/anomaly_b_train.py.
 Input: host.events (normalized LANL records with integer orig_time)
 Output: alerts.raw (only anomalous completed host-minute windows)
 
