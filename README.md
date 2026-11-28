@@ -157,25 +157,6 @@ and the sink must have run first.
   to the predicted attacks, no repeated `alert_id`. The once model catches almost none of Thursday's
   web attacks (104 flows), because Monday-Wednesday has no web attacks: the hourly model is meant to fix this.
 
-#### Model B on Kubernetes
-
-`k8s/53-model-b.yaml`: stage 1, the three sinks, stage 2 (once and hourly) and the hourly retraining,
-started by `python k8s\k8s_up.py` with the other parts. Before, load the model trained in batch
-(not in the image) and the index template into the cluster:
-
-```powershell
-kubectl -n psiem create configmap model-b --from-file=models/model_b_once.joblib --from-file=infra/elasticsearch/templates/psiem-base.json
-```
-
-- Each pod first creates the topics it needs; the flow sink first loads the index template.
-- The hourly models are saved on the disk `model-b-hourly`, shared by the retraining and stage 2 hourly.
-- Check: `kubectl -n psiem get pods`; logs of one part: `kubectl -n psiem logs deploy/model-b-stage2-once`.
-- Tested on Docker Desktop Kubernetes (kind, 1 node, WSL memory 6 GB) with the models of the final run
-  and 10,000 Thursday flows: all 7 pods running without restart, every flow stored (9,980 after
-  Rihem's stage 1), both versions predicting the same flows, 258 host windows.
-- From the laptop, Kafka on Kubernetes answers on 127.0.0.1 only; Python clients that try ::1 first
-  (replay, stage 1 of Rihem) need `kubectl -n psiem port-forward --address ::1 svc/kafka-external 9092:9092`.
-
 ### Hajer: anomaly A, LANL host anomaly detection
 
 Finds unusual behaviour of a computer in the LANL logins: per host and 10 s window, an autoencoder ensemble gives a score from 0 to 1. A host with unusual windows in
