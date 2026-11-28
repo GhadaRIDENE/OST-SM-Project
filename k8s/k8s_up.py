@@ -43,4 +43,4 @@ if __name__ == '__main__':
     wait_for_es()
     run([sys.executable, '-m', 'common.create_indices'])
     apply_files('[5-9]*.yaml')
-    print('Done. Import kibana/psiem-dashboards.ndjson in Kibana.')
+    print('Done. Import the dashboards/*.ndjson files in Kibana.')

@@ -34,17 +34,21 @@ Topics and message formats: `infra/README.md`, `infra/kafka/topics.txt`, `common
 ## Repository layout
 
 ```
+Report_T9.pdf, T9_SIEM_presentation.pptx   final report and presentation
 collectors/    data into Kafka (dataset replays, laptop logs)
 stream/        stream stages and sinks to Elasticsearch
-batch/         batch jobs (training, evaluation, statistics)
-m3_anomaly_b/  anomaly B pipeline
+batch/         batch jobs (training, evaluation, statistics), e.g. anomaly_a_*.py, anomaly_b_*.py
+models/        trained models (only anomaly B's is in git; the others are made by the batch jobs)
 common/        shared code (alert format, Kafka and Elasticsearch helpers)
-notebooks/     data analysis and model choices
-dashboards/    Kibana dashboards
-results/       final alerts and evaluation
-tests/         unit tests
-infra/, k8s/   Kafka topics, Docker and Kubernetes set-up
-data/          datasets
+notebooks/     data analysis and model choices, one file per member (<name>_...)
+dashboards/    Kibana dashboards, one file per member (<name>_...)
+results/       final alerts per detector and the evaluation of models A and B
+tests/         unit tests (python -m pytest)
+tools/         helper scripts (exploration, health check, test alerts)
+infra/, k8s/   Kafka topics, index template, Kubernetes files
+docs/          screenshots and Luka's work notes
+data/          datasets (not in git, see data/README.md)
+Dockerfile, docker-compose.yml, requirements.txt   shared set-up
 ```
 
 ## Quick start
@@ -148,7 +152,7 @@ On LANL. Anomaly B counts new destination computers contacted by each source hos
 | LANL JSONL replay | `data/lanl_sample.jsonl` (uncompressed local sample) | Kafka `lanl.raw` | `python -m collectors.replay_lanl_jsonl_kafka --input data/lanl_sample.jsonl --topic lanl.raw` |
 | LANL sink | LANL events from Kafka | Elasticsearch LANL events (`psiem-lanl-events`) | `python -m collectors.lanl_sink` |
 | Stage 1: host normalization | Kafka `lanl.raw` | Kafka `host.events` | `python -m stream.stage_host_normalization` |
-| Offline batch model | `data/lanl_sample.jsonl`, `data/redteam_sample.csv` | Host-minute features, `m3_anomaly_b/artifacts/slim_anomaly_b_model.npz`, `slim_anomaly_b_final.jsonl` | `python -m m3_anomaly_b.run_pipeline` |
+| Offline batch model | `data/lanl_sample.jsonl`, `data/redteam_sample.csv` | Host-minute features, `models/slim_anomaly_b_model.npz`, `slim_anomaly_b_final.jsonl` | `python -m batch.anomaly_b_pipeline` (scripts `batch/anomaly_b_*.py`) |
 | Stage 2: anomaly scoring | Kafka `host.events`, saved `.npz` model | Kafka `alerts.raw` | `python -m stream.stage2_anomaly_b` |
 | Alert validation | `slim_anomaly_b_final.jsonl` | Schema validation counts | `python -m tools.validate_file slim_anomaly_b_final.jsonl` |
 | Tests | Stage 1 and Stage 2 Python modules | Test results | `python -m pytest -q tests/test_host_normalization.py tests/test_stage2_anomaly_b.py` |
@@ -208,7 +212,7 @@ Friday CIC-IDS2017 flows) and one validated alert file per detector. Dashboard s
 
 - **Docker Compose** (shared set-up): `docker compose up -d`
 - **Kubernetes** (optional): `docker build -t psiem-app:latest .` then `python k8s\k8s_up.py`
-- **Dashboards:** import the `.ndjson` files of `dashboards/` and `kibana/` in Kibana
+- **Dashboards:** import the `.ndjson` files of `dashboards/` in Kibana
   (Stack Management -> Saved Objects -> Import).
 
 Addresses: Kafka `localhost:9092`, Elasticsearch http://localhost:9200, Kibana http://localhost:5601,

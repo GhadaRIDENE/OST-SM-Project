@@ -153,7 +153,7 @@ Stop it with Ctrl+C.
 - Limit: the Graph app needs a licence, so the network graph was skipped. The heat map covers the same question.
 
 ## Backup and polish
-- Exported both Kibana dashboards to kibana/psiem-dashboards.ndjson, so they can be restored if the Elasticsearch volume is lost.
+- Exported both Kibana dashboards to dashboards/luka_correlation_statistics.ndjson, so they can be restored if the Elasticsearch volume is lost.
 - Tested the backup by importing the file again. The dashboards came back.
 - Took screenshots into docs/screenshots: both dashboards, Kafka UI, a critical incident, Discover, and the health check output.
 - Wrote README.md in my own words, with the architecture, the start commands, the data contract, the rules and the known limits.
@@ -199,7 +199,7 @@ Stop it with Ctrl+C.
 ## Start-up order (Kubernetes version)
 1. Docker Desktop running, Kubernetes green.
 2. Run `python k8s\k8s_up.py`. It applies the namespace, infrastructure and programs, waits until they are ready, creates the topics and the indices, and starts my programs.
-3. Import the dashboards in Kibana (kibana\psiem-dashboards.ndjson).
+3. Import the dashboards in Kibana (dashboards\luka_correlation_statistics.ndjson).
 4. Beats and replays on my laptop.
 - Manual alternative, if the script fails: kubectl apply -f k8s/ in order, create the four topics one command each, then `python -m common.create_indices`.
 
