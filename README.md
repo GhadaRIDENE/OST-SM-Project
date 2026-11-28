@@ -34,7 +34,7 @@ Topics and message formats: `infra/README.md`, `infra/kafka/topics.txt`, `common
 ## Repository layout
 
 ```
-deliverables/  final report (PDF) and presentation
+Report_T9.pdf, T9_SIEM_presentation.pptx   final report and presentation
 collectors/    data into Kafka (dataset replays, laptop logs)
 stream/        stream stages and sinks to Elasticsearch
 batch/         batch jobs (training, evaluation, statistics), e.g. anomaly_a_*.py, anomaly_b_*.py
